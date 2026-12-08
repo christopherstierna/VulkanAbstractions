@@ -1,0 +1,146 @@
+#include <stdexcept>
+
+#include "MemoryAllocator.hpp"
+#include "Config.hpp"
+#include "Context.hpp"
+#include "Buffer.hpp"
+#include "Image.hpp"
+
+namespace vka {
+
+MemoryAllocator::MemoryAllocator(Context& vulkanContext) {
+  const VmaAllocatorCreateInfo allocatorCreateInfo{
+    .flags = {},
+    .physicalDevice = *vulkanContext.physicalDevice,
+    .device = *vulkanContext.device,
+    .pVulkanFunctions = nullptr,
+    .instance = *vulkanContext.instance,
+    .vulkanApiVersion = VulkanVersion,
+  };
+
+  vmaCreateAllocator(&allocatorCreateInfo, &allocator);
+}
+
+MemoryAllocator::~MemoryAllocator() noexcept {
+  vmaDestroyAllocator(allocator);
+}
+
+Buffer MemoryAllocator::AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo) {
+  const VkBufferCreateInfo bufferCreateInfo{
+    .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+    .size = bufferAllocationInfo.size,
+    .usage = static_cast<VkBufferUsageFlags>(bufferAllocationInfo.usage),
+    .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+  };
+
+  VmaAllocationCreateInfo allocationCreateInfo{};
+  allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+  switch (bufferAllocationInfo.memoryAccessMode) {
+  case MemoryAccessMode::HostSequentialWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    break;
+
+  case MemoryAccessMode::HostRandomReadAndWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+    break;
+
+  default:
+    allocationCreateInfo.flags = {};
+    break;
+  }
+
+  VkBuffer buffer;
+  VmaAllocation allocation;
+  VmaAllocationInfo allocationInfo;
+
+  const VkResult result = vmaCreateBuffer(
+    allocator,
+    &bufferCreateInfo,
+    &allocationCreateInfo,
+    &buffer,
+    &allocation,
+    &allocationInfo
+  );
+
+  if (result != VK_SUCCESS) {
+    throw std::runtime_error{ "Failed to allocate Vulkan buffer" };
+  }
+
+  return Buffer{
+    buffer,
+    bufferAllocationInfo.size,
+    bufferAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
+    allocator,
+    allocation,
+  };
+}
+
+Image MemoryAllocator::AllocateImage(const ImageAllocationInfo& imageAllocationInfo) {
+  const VkImageCreateInfo imageCreateInfo{
+    .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+    .imageType = static_cast<VkImageType>(imageAllocationInfo.imageType),
+    .format = static_cast<VkFormat>(imageAllocationInfo.format),
+    .extent = static_cast<VkExtent3D>(imageAllocationInfo.extent),
+    .mipLevels = imageAllocationInfo.mipLevels,
+    .arrayLayers = imageAllocationInfo.arrayLayers,
+    .samples = static_cast<VkSampleCountFlagBits>(imageAllocationInfo.sampleCount),
+    .tiling = static_cast<VkImageTiling>(imageAllocationInfo.tiling),
+    .usage = static_cast<VkImageUsageFlags>(imageAllocationInfo.usage),
+    .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    .initialLayout = static_cast<VkImageLayout>(imageAllocationInfo.initialLayout)
+  };
+
+  VmaAllocationCreateInfo allocationCreateInfo{};
+  allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+  switch (imageAllocationInfo.memoryAccessMode) {
+  case MemoryAccessMode::HostSequentialWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    break;
+
+  case MemoryAccessMode::HostRandomReadAndWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+    break;
+
+  default:
+    allocationCreateInfo.flags = {};
+    break;
+  }
+
+  VkImage image;
+  VmaAllocation allocation;
+  VmaAllocationInfo allocationInfo;
+  allocationInfo.pMappedData = nullptr;
+
+  const VkResult result = vmaCreateImage(
+    allocator,
+    &imageCreateInfo,
+    &allocationCreateInfo,
+    &image,
+    &allocation,
+    &allocationInfo
+  );
+
+  if (result != VK_SUCCESS) {
+    throw std::runtime_error{ "Failed to allocate buffer" };
+  }
+
+  return Image{
+    image,
+    imageAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
+    imageAllocationInfo.extent,
+    allocator,
+    allocation,
+  };
+}
+
+}
