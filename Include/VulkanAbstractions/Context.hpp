@@ -7,7 +7,7 @@
 
 namespace vka {
 
-unsigned int GetPhysicalDeviceScore(const vk::PhysicalDevice& physicalDevice);
+unsigned int GetPhysicalDeviceScore(vk::PhysicalDevice physicalDevice);
 const vk::PhysicalDeviceFeatures2& GetRequiredDeviceFeatures() noexcept;
 
 struct ApplicationInfo {

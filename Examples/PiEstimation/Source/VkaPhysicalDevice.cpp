@@ -2,7 +2,7 @@
 
 namespace vka {
 
-unsigned int GetPhysicalDeviceScore(const vk::PhysicalDevice& physicalDevice) {
+unsigned int GetPhysicalDeviceScore(const vk::PhysicalDevice physicalDevice) {
   unsigned int score = 0;
 
   switch (physicalDevice.getProperties().deviceType) {

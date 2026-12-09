@@ -17,7 +17,7 @@ struct PushConstant {
 }
 
 float EstimatePi() {
-  SDL_Init(SDL_INIT_VIDEO); // Hack because VKA_COMPUTE_ONLY is OFF when building VKA examples
+  SDL_Init(SDL_INIT_VIDEO); // Hack because VKA_ONLY_COMPUTE is OFF when building VKA examples
 
   constexpr std::uint32_t numWorkers{ 10000 }; // 10 000
   constexpr std::uint32_t samplesPerWorker{ 1000000 }; // 1 000 000
