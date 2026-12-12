@@ -18,17 +18,7 @@ set_target_properties(
     CXX_EXTENSIONS OFF
 )
 
-target_compile_definitions(
-    VulkanAbstractionsPiEstimation
-    PRIVATE
-    VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-)
-
-target_link_libraries(
-    VulkanAbstractionsPiEstimation
-    PRIVATE
-    VulkanAbstractions
-)
+target_link_libraries(VulkanAbstractionsPiEstimation PRIVATE VulkanAbstractions)
 
 add_custom_command(
     TARGET VulkanAbstractionsPiEstimation POST_BUILD

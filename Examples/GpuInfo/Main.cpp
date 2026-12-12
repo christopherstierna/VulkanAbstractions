@@ -1,4 +1,6 @@
+#include <cstdlib>
 #include <print>
+#include <iostream>
 
 #include <SDL3/SDL.h>
 #include <VulkanAbstractions/Context.hpp>
@@ -6,14 +8,19 @@
 int main() {
   SDL_Init(SDL_INIT_VIDEO); // Hack because VKA_ONLY_COMPUTE is OFF when building examples
 
-  vka::Context vulkanContext{
-    vka::ApplicationInfo{
+  auto vulkanContextResult = vka::CreateContext(vka::ApplicationInfo{
       .applicationName = "GpuInfo",
       .applicationVersion = vk::makeVersion(1, 0, 0),
       .engineName = "No Engine",
       .engineVersion = vk::makeVersion(1, 0, 0),
-    }
-  };
+  });
+
+  if (!vulkanContextResult) {
+    std::println(std::cerr, "{}", vulkanContextResult.error());
+    return EXIT_FAILURE;
+  }
+
+  vka::Context vulkanContext = std::move(vulkanContextResult.value());
 
   const auto properties = vulkanContext.physicalDevice.getProperties();
   const auto version = properties.apiVersion;
@@ -70,5 +77,5 @@ int main() {
 
   SDL_Quit();
 
-  return 0;
+  return EXIT_SUCCESS;
 }

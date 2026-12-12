@@ -1,13 +1,15 @@
 #pragma once
 
+#include <expected>
+
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.h>
 
 namespace vka {
 
-class Context;
-class Buffer;
-class Image;
+struct Context;
+struct Buffer;
+struct Image;
 
 enum class MemoryAccessMode {
   DeviceLocal,
@@ -34,25 +36,31 @@ struct ImageAllocationInfo {
   MemoryAccessMode memoryAccessMode;
 };
 
-class MemoryAllocator {
-public:
-
-  explicit MemoryAllocator(Context& vulkanContext);
+struct MemoryAllocator {
+  MemoryAllocator() = default;
   ~MemoryAllocator() noexcept;
 
   MemoryAllocator(const MemoryAllocator&) = delete;
   MemoryAllocator& operator=(const MemoryAllocator&) = delete;
 
-  MemoryAllocator(MemoryAllocator&&) noexcept = delete;
-  MemoryAllocator& operator=(MemoryAllocator&&) noexcept = delete;
+  MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept;
+  MemoryAllocator& operator=(MemoryAllocator&& otherAllocator) noexcept;
 
-  Buffer AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo);
-  Image AllocateImage(const ImageAllocationInfo& imageAllocationInfo);
-
-private:
+  explicit MemoryAllocator(VmaAllocator& allocator);
 
   VmaAllocator allocator{ nullptr };
-
 };
+
+std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulkanContext) noexcept;
+
+std::expected<Buffer, std::string> AllocateBuffer(
+  MemoryAllocator& memoryAllocator,
+  const BufferAllocationInfo& bufferAllocationInfo
+);
+
+std::expected<Image, std::string> AllocateImage(
+  MemoryAllocator& memoryAllocator,
+  const ImageAllocationInfo& imageAllocationInfo
+);
 
 }

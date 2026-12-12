@@ -1,5 +1,6 @@
-#include <stdexcept>
+#include <vector>
 #include <format>
+#include <utility>
 
 #ifndef VKA_ONLY_COMPUTE
 #include <SDL3/SDL_vulkan.h>
@@ -12,26 +13,18 @@
     #error "Vulkan 1.4 headers are not available. Please update your Vulkan SDK or vulkan-headers."
 #endif
 
-namespace vka {
-
-Context::Context(const ApplicationInfo& appInfo) {
-  CreateInstance(appInfo);
-  SelectPhysicalDevice();
-  CreateDeviceAndQueue();
-}
-
-Context::~Context() noexcept {
-  device.waitIdle();
-}
+namespace {
 
 #ifndef VKA_ONLY_COMPUTE
-std::vector<std::string> Context::GetRequiredSdlExtensions() const {
+std::expected<std::vector<std::string>, std::string> GetRequiredSdlExtensions() noexcept {
   std::uint32_t sdlExtensionCount = 0;
   const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
 
   if (!sdlExtensions || sdlExtensionCount == 0) {
-    throw std::runtime_error{
-      std::format("Failed to get required SDL Vulkan instance extensions with error {}", SDL_GetError())
+    return std::unexpected{
+      std::format(
+        "Failed to get required SDL3 instance extensions: {}",
+        SDL_GetError())
     };
   }
 
@@ -46,57 +39,82 @@ std::vector<std::string> Context::GetRequiredSdlExtensions() const {
 }
 #endif
 
-std::vector<std::string> Context::GetRequiredExtensions() const {
+std::expected<std::vector<std::string>, std::string> GetRequiredExtensions() noexcept {
   std::vector<std::string> requiredExtensions;
 
 #ifndef VKA_ONLY_COMPUTE
-  for (const std::string_view extension : GetRequiredSdlExtensions()) {
+  const auto requiredSdlExtensions = GetRequiredSdlExtensions();
+  if (!requiredSdlExtensions) {
+    return std::unexpected{ requiredSdlExtensions.error() };
+  }
+
+  for (const std::string_view extension : *requiredSdlExtensions) {
     requiredExtensions.emplace_back(extension);
   }
 #endif
 
-  for (const auto& extension : GetRequiredInstanceExtensions()) {
+  for (const auto& extension : vka::GetRequiredInstanceExtensions()) {
     requiredExtensions.emplace_back(extension);
   }
 
   return requiredExtensions;
 }
 
-void Context::CreateInstance(const ApplicationInfo& appInfo) {
-  const std::vector<std::string> requiredExtensions = GetRequiredExtensions();
+std::expected<vk::raii::Instance, std::string> CreateInstance(const vka::ApplicationInfo& appInfo, const vk::raii::Context& context) noexcept {
+  const auto requiredExtensions = GetRequiredExtensions();
+  if (!requiredExtensions) {
+    return std::unexpected{ requiredExtensions.error() };
+  }
 
   std::vector<const char*> rawExtensions;
-  for (const std::string_view extension : requiredExtensions) {
+  for (const std::string_view extension : *requiredExtensions) {
     rawExtensions.emplace_back(extension.data());
   }
 
-  const std::span ValidationLayers = GetRequiredValidationLayers();
+  const std::span validationLayers = vka::GetRequiredValidationLayers();
 
   const vk::ApplicationInfo applicationInfo{
     .pApplicationName = appInfo.applicationName.c_str(),
     .applicationVersion = appInfo.applicationVersion,
     .pEngineName = appInfo.engineName.c_str(),
     .engineVersion = appInfo.engineVersion,
-    .apiVersion = VulkanVersion,
+    .apiVersion = vka::VulkanVersion,
   };
 
   const vk::InstanceCreateInfo instanceInfo{
     .pApplicationInfo = &applicationInfo,
-    .enabledLayerCount = ValidationLayersEnabled ? static_cast<std::uint32_t>(ValidationLayers.size()) : 0,
-    .ppEnabledLayerNames = ValidationLayers.data(),
+    .enabledLayerCount = vka::ValidationLayersEnabled ? static_cast<std::uint32_t>(validationLayers.size()) : 0,
+    .ppEnabledLayerNames = validationLayers.data(),
     .enabledExtensionCount = static_cast<std::uint32_t>(rawExtensions.size()),
     .ppEnabledExtensionNames = rawExtensions.data(),
   };
 
-  instance = vk::raii::Instance{ context, instanceInfo };
+  const auto instanceResult = vk::createInstance(instanceInfo);
+  if (!instanceResult.has_value()) {
+    return std::unexpected{ std::format("Failed to create instance: {}", vk::to_string(instanceResult.result)) };
+  }
+
+  return vk::raii::Instance{ context, instanceResult.value };
 }
 
-void Context::SelectPhysicalDevice() {
-  std::vector<unsigned int> scores;
-  std::vector candidates = instance.enumeratePhysicalDevices();
+std::expected<vk::raii::PhysicalDevice, std::string> SelectPhysicalDevice(vk::raii::Instance& instance) noexcept {
+  if (instance == nullptr) {
+    return std::unexpected{ "Failed to select physical device because instance is null" };
+  }
 
-  for (const vk::PhysicalDevice candidate : candidates) {
-    scores.emplace_back(GetPhysicalDeviceScore(candidate));
+  std::vector<std::uint32_t> scores;
+  const auto candidates = instance.enumeratePhysicalDevices();
+
+  if (!candidates.has_value()) {
+    return std::unexpected{ "Failed to enumerate physical devices" };
+  }
+
+  for (const vk::PhysicalDevice candidate : *candidates) {
+    scores.emplace_back(vka::GetPhysicalDeviceScore(candidate));
+  }
+
+  if (scores.size() == 0) {
+    return std::unexpected{ "Failed to find suitable physical device" };
   }
 
   std::size_t highestScoreIndex = 0;
@@ -109,57 +127,112 @@ void Context::SelectPhysicalDevice() {
   }
 
   if (highestScore == 0) {
-    throw std::runtime_error{ "Failed to find suitable physical device" };
+    return std::unexpected{ "Failed to find suitable physical device" };
   }
 
-  physicalDevice = std::move(candidates[highestScoreIndex]);
+  return std::move((*candidates)[highestScoreIndex]);
 }
 
-void Context::CreateDeviceAndQueue() {
+std::expected<std::uint32_t, std::string> SelectQueueFamilyIndex(vk::PhysicalDevice physicalDevice) noexcept {
   const std::vector queueFamiliesProperties = physicalDevice.getQueueFamilyProperties();
-  std::optional<std::uint32_t> validQueueFamily;
 
   for (std::size_t i = 0; i < queueFamiliesProperties.size(); ++i) {
     const vk::QueueFamilyProperties properties = queueFamiliesProperties[i];
     const vk::QueueFlags flags = properties.queueFlags;
 
 #ifndef VKA_ONLY_COMPUTE
-    constexpr vk::QueueFlagBits requiredQueueFlags =vk::QueueFlagBits::eGraphics;
+    constexpr vk::QueueFlagBits requiredQueueFlags = vk::QueueFlagBits::eGraphics;
 #else
-    constexpr vk::QueueFlagBits requiredQueueFlags =vk::QueueFlagBits::eCompute;
+    constexpr vk::QueueFlagBits requiredQueueFlags = vk::QueueFlagBits::eCompute;
 #endif
 
     if ((flags & requiredQueueFlags) == requiredQueueFlags) {
-      validQueueFamily = i;
-      break;
+      return i;
     }
   }
 
-  if (!validQueueFamily) {
-    throw std::runtime_error{ "Failed to find capable queue family" };
-  }
+  return std::unexpected{ "Failed to find valid queue family" };
+}
 
-  queueFamilyIndex = validQueueFamily.value();
-
+std::expected<vk::raii::Device, std::string> CreateDevice(
+  vk::raii::PhysicalDevice& physicalDevice,
+  const std::uint32_t queueFamilyIndex) noexcept
+{
   constexpr float queuePriority{ 1.0F };
+
   const vk::DeviceQueueCreateInfo deviceQueueInfo{
     .queueFamilyIndex = queueFamilyIndex,
     .queueCount = 1,
     .pQueuePriorities = &queuePriority
   };
 
-  const std::span DeviceExtensions = GetRequiredDeviceExtensions();
+  const std::span deviceExtensions = vka::GetRequiredDeviceExtensions();
 
-  const vk::DeviceCreateInfo logicalDeviceInfo{
-    .pNext = &GetRequiredDeviceFeatures(),
+  const vk::DeviceCreateInfo deviceInfo{
+    .pNext = &vka::GetRequiredDeviceFeatures(),
     .queueCreateInfoCount = 1,
     .pQueueCreateInfos = &deviceQueueInfo,
-    .enabledExtensionCount = static_cast<std::uint32_t>(DeviceExtensions.size()),
-    .ppEnabledExtensionNames = DeviceExtensions.data()
+    .enabledExtensionCount = static_cast<std::uint32_t>(deviceExtensions.size()),
+    .ppEnabledExtensionNames = deviceExtensions.data()
   };
 
-  device = vk::raii::Device{ physicalDevice, logicalDeviceInfo };
-  queue = vk::raii::Queue{ device, queueFamilyIndex, 0 };
+  auto deviceResult = physicalDevice.createDevice(deviceInfo);
+  if (!deviceResult.has_value()) {
+    return std::unexpected{ std::format("Failed to create device: {}", vk::to_string(deviceResult.result)) };
+  }
+
+  return std::move(deviceResult.value);
+}
+
+}
+
+namespace vka {
+
+std::expected<Context, std::string> CreateContext(const ApplicationInfo& appInfo) noexcept {
+  Context context;
+
+  auto instanceResult = CreateInstance(appInfo, context.context);
+  if (!instanceResult) {
+    return std::unexpected{ instanceResult.error() };
+  }
+
+  context.instance = std::move(instanceResult.value());
+
+  auto physicalDeviceResult = SelectPhysicalDevice(context.instance);
+  if (!physicalDeviceResult) {
+    return std::unexpected{ physicalDeviceResult.error() };
+  }
+
+  context.physicalDevice = std::move(physicalDeviceResult.value());
+
+  const auto queueFamilyIndexResult = SelectQueueFamilyIndex(context.physicalDevice);
+  if (!queueFamilyIndexResult) {
+    return std::unexpected{ queueFamilyIndexResult.error() };
+  }
+
+  context.queueFamilyIndex = queueFamilyIndexResult.value();
+
+  auto deviceResult = CreateDevice(context.physicalDevice, context.queueFamilyIndex);
+  if (!deviceResult) {
+    return std::unexpected{ deviceResult.error() };
+  }
+
+  context.device = std::move(deviceResult.value());
+  context.queue = context.device.getQueue(context.queueFamilyIndex, 0);
+
+  return context;
+}
+
+std::optional<std::string> RecreateContextDeviceAndQueue(Context& context) noexcept {
+  auto deviceResult = CreateDevice(context.physicalDevice, context.queueFamilyIndex);
+  if (!deviceResult) {
+    return deviceResult.error();
+  }
+
+  context.device = std::move(deviceResult.value());
+  context.queue = context.device.getQueue(context.queueFamilyIndex, 0);
+
+  return {};
 }
 
 }

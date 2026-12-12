@@ -17,12 +17,6 @@ set_target_properties(
     CXX_EXTENSIONS OFF
 )
 
-target_compile_definitions(
-    VulkanAbstractionsGpuInfo
-    PRIVATE
-    VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-)
-
 target_link_libraries(
     VulkanAbstractionsGpuInfo
     PRIVATE

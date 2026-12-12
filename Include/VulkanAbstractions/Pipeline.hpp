@@ -1,10 +1,10 @@
 #pragma once
 
+#include <expected>
 #include <string>
 #include <span>
 #include <filesystem>
 #include <array>
-#include <unordered_map>
 #include <variant>
 
 #include <vulkan/vulkan_raii.hpp>
@@ -134,60 +134,36 @@ struct DescriptorWrite {
   std::variant<std::span<const vk::DescriptorBufferInfo>, std::span<const vk::DescriptorImageInfo>> writes;
 };
 
-class Pipeline {
-public:
-
-  Pipeline(
-    Context& vulkanContext,
-    const GraphicsPipelineInfo& graphicsPipelineInfo,
-    const RenderingInfo& renderingInfo
-  );
-
-  Pipeline(
-    Context& vulkanContext,
-    const ComputePipelineInfo& computePipelineInfo
-  );
-
-  Pipeline() = delete;
-  ~Pipeline() noexcept = default;
-
-  Pipeline(const Pipeline&) = delete;
-  Pipeline& operator=(const Pipeline&) = delete;
-
-  Pipeline(Pipeline&&) noexcept = delete;
-  Pipeline& operator=(Pipeline&&) noexcept = delete;
-
-private:
-
-  Context& vulkanContext;
-
-  vk::raii::ShaderModule CreateShaderModule(const std::filesystem::path& shaderPath) const;
-
-  void CreatePipelineLayout(
-    std::span<const DescriptorSet> descriptorSets_,
-    std::span<const vk::PushConstantRange> pushConstantRanges_
-  );
-
-  void AllocateDescriptorSets();
-
+struct Pipeline {
   std::vector<vk::raii::DescriptorSetLayout> descriptorSetLayouts;
-  std::vector<vk::DescriptorSetLayout> descriptorSetLayoutHandles;
-  std::unordered_map<vk::DescriptorType, std::size_t> descriptorTypeCounts;
   std::vector<std::size_t> descriptorSetOffsets;
-
-  vk::raii::PipelineLayout pipelineLayout{ nullptr };
+  vk::raii::PipelineLayout layout{ nullptr };
   vk::raii::Pipeline pipeline{ nullptr };
   vk::raii::DescriptorPool descriptorPool{ nullptr };
   vk::raii::DescriptorSets descriptorSets{ nullptr };
-
-public:
-
-  vk::PipelineLayout GetLayout() const noexcept;
-  vk::Pipeline GetPipeline() const noexcept;
-  vk::DescriptorSet GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex = 0) const noexcept;
-
-  void WriteDescriptors(std::span<const DescriptorWrite> descriptorWrites);
-
 };
+
+std::expected<Pipeline, std::string> CreatePipeline(
+  Context& vulkanContext,
+  const GraphicsPipelineInfo& graphicsPipelineInfo,
+  const RenderingInfo& renderingInfo
+) noexcept;
+
+std::expected<Pipeline, std::string> CreatePipeline(
+  Context& vulkanContext,
+  const ComputePipelineInfo& computePipelineInfo
+) noexcept;
+
+vk::DescriptorSet PipelineGetDescriptorSet(
+  Pipeline& pipeline,
+  std::size_t setIndex,
+  std::size_t instanceIndex = 0
+) noexcept;
+
+void PipelineWriteDescriptors(
+  Context& vulkanContext,
+  Pipeline& pipeline,
+  std::span<const DescriptorWrite> descriptorWrites
+) noexcept;
 
 }

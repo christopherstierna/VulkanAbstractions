@@ -8,8 +8,6 @@
 #include <cstddef>
 #include <expected>
 
-namespace vka {
-
 inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const std::filesystem::path& path) noexcept {
   if (!std::filesystem::exists(path)) {
     return std::unexpected{ std::format("Failed to open file \"{}\" because it does not exist", path.string()) };
@@ -33,7 +31,7 @@ inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const s
   return buffer;
 }
 
-inline std::expected<std::vector<std::uint32_t>, std::string> ReadFileShader(const std::filesystem::path& path) noexcept {
+inline std::expected<std::vector<std::uint32_t>, std::string> ReadShaderFile(const std::filesystem::path& path) noexcept {
   const auto readResult = ReadFileBinary(path);
 
   if (!readResult) {
@@ -49,6 +47,4 @@ inline std::expected<std::vector<std::uint32_t>, std::string> ReadFileShader(con
   std::memcpy(alignedShaderCode.data(), shaderCode.data(), shaderCode.size());
 
   return alignedShaderCode;
-}
-
 }

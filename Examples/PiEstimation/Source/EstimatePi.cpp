@@ -1,5 +1,7 @@
 #include <cstdint>
 #include <array>
+#include <utility>
+#include <stdexcept>
 
 #include <SDL3/SDL.h>
 #include <VulkanAbstractions/Context.hpp>
@@ -22,22 +24,45 @@ float EstimatePi() {
   constexpr std::uint32_t numWorkers{ 10000 }; // 10 000
   constexpr std::uint32_t samplesPerWorker{ 1000000 }; // 1 000 000
 
-  vka::Context vulkanContext{ vka::ApplicationInfo{} };
-  vka::MemoryAllocator vulkanMemoryAllocator{ vulkanContext };
+  auto vulkanContextResult = vka::CreateContext(vka::ApplicationInfo{
+    .applicationName = "Pi Estimation",
+    .applicationVersion = vk::makeVersion(1, 0, 0),
+    .engineName = "No Engine",
+    .engineVersion = vk::makeVersion(1, 0, 0),
+  });
 
-  vka::Buffer workerPiBuffer = vulkanMemoryAllocator.AllocateBuffer({
+  if (!vulkanContextResult) {
+    throw std::runtime_error{ vulkanContextResult.error() };
+  }
+
+  vka::Context vulkanContext{ std::move(vulkanContextResult.value()) };
+
+  auto memoryAllocatorResult = vka::CreateMemoryAllocator(vulkanContext);
+  if (!memoryAllocatorResult) {
+    throw std::runtime_error{ memoryAllocatorResult.error() };
+  }
+
+  vka::MemoryAllocator vulkanMemoryAllocator{ std::move(memoryAllocatorResult.value()) };
+
+  vka::Buffer workerPiBuffer = *vka::AllocateBuffer(
+    vulkanMemoryAllocator,
+    {
     .size = sizeof(float) * numWorkers,
     .usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferSrc,
     .memoryAccessMode = vka::MemoryAccessMode::DeviceLocal,
-  });
+    }
+  );
 
-  vka::Buffer hostPiBuffer = vulkanMemoryAllocator.AllocateBuffer({
+  vka::Buffer hostPiBuffer = *vka::AllocateBuffer(
+    vulkanMemoryAllocator,
+    {
     .size = workerPiBuffer.size,
     .usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
     .memoryAccessMode = vka::MemoryAccessMode::HostRandomReadAndWrite,
-  });
+    }
+  );
 
-  vka::Pipeline estimatePiPipeline{
+  vka::Pipeline estimatePiPipeline = *vka::CreatePipeline(
     vulkanContext,
     vka::ComputePipelineInfo{
       .shaderStageInfo = vka::ShaderStageInfo{
@@ -65,52 +90,76 @@ float EstimatePi() {
         },
       },
     }
-  };
+  );
 
   const vk::CommandPoolCreateInfo commandPoolInfo{
     .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
     .queueFamilyIndex = vulkanContext.queueFamilyIndex
   };
 
-  vk::raii::CommandPool commandPool = vk::raii::CommandPool{ vulkanContext.device, commandPoolInfo };
+  auto commandPoolResult = vulkanContext.device.createCommandPool(commandPoolInfo);
+  if (!commandPoolResult.has_value()) {
+    throw std::runtime_error{
+      std::format(
+        "Failed to create command pool: {}",
+        vk::to_string(commandPoolResult.result)
+      )
+    };
+  }
 
-  const vk::CommandBufferAllocateInfo allocateInfo{
+  vk::raii::CommandPool commandPool = std::move(commandPoolResult.value);
+
+  const vk::CommandBufferAllocateInfo commandBufferAllocateInfo{
     .commandPool = commandPool,
     .level = vk::CommandBufferLevel::ePrimary,
     .commandBufferCount = 1,
   };
 
-  vk::raii::CommandBuffer commandBuffer = std::move(vk::raii::CommandBuffers{ vulkanContext.device, allocateInfo }.front());
+  auto commandBufferAllocateResult = vulkanContext.device.allocateCommandBuffers(commandBufferAllocateInfo);
+  if (!commandBufferAllocateResult.has_value()) {
+    throw std::runtime_error{
+      std::format(
+        "Failed to create allocate command buffers: {}",
+        vk::to_string(commandBufferAllocateResult.result)
+      )
+    };
+  }
+
+  vk::raii::CommandBuffer commandBuffer = std::move(commandBufferAllocateResult.value.front());
 
   commandBuffer.reset();
   commandBuffer.begin({});
 
-  estimatePiPipeline.WriteDescriptors(std::array{
-    vka::DescriptorWrite{
-      .set = 0,
-      .binding = 0,
-      .arrayElement = 0,
-      .descriptorType = vk::DescriptorType::eStorageBuffer,
-      .writes = std::vector{
-        vk::DescriptorBufferInfo{
-          .buffer = workerPiBuffer.buffer,
-          .offset = 0,
-          .range = workerPiBuffer.size,
+  vka::PipelineWriteDescriptors(
+    vulkanContext,
+    estimatePiPipeline,
+    std::array{
+      vka::DescriptorWrite{
+        .set = 0,
+        .binding = 0,
+        .arrayElement = 0,
+        .descriptorType = vk::DescriptorType::eStorageBuffer,
+        .writes = std::vector{
+          vk::DescriptorBufferInfo{
+            .buffer = workerPiBuffer.buffer,
+            .offset = 0,
+            .range = workerPiBuffer.size,
+          },
         },
       },
-    },
-  });
+    }
+  );
 
   commandBuffer.bindPipeline(
     vk::PipelineBindPoint::eCompute,
-    estimatePiPipeline.GetPipeline()
+    estimatePiPipeline.pipeline
   );
 
   commandBuffer.bindDescriptorSets(
     vk::PipelineBindPoint::eCompute,
-    estimatePiPipeline.GetLayout(),
+    estimatePiPipeline.layout,
     0,
-    estimatePiPipeline.GetDescriptorSet(0),
+    vka::PipelineGetDescriptorSet(estimatePiPipeline, 0),
     nullptr
   );
 
@@ -119,7 +168,7 @@ float EstimatePi() {
   pushConstant.samplesPerWorker = samplesPerWorker;
 
   commandBuffer.pushConstants(
-    estimatePiPipeline.GetLayout(),
+    estimatePiPipeline.layout,
     vk::ShaderStageFlagBits::eCompute,
     0,
     sizeof(pushConstant),

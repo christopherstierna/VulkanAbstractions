@@ -3,12 +3,9 @@
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.h>
 
-#include <VulkanAbstractions/MemoryWriteConfiguration.hpp>
-
 namespace vka {
 
-class Image {
-public:
+struct Image {
 
   Image(
     vk::Image image,
@@ -32,14 +29,9 @@ public:
 
   explicit operator bool() const noexcept;
 
-  void Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
-
   vk::Image image{ nullptr };
   void* mappedData{ nullptr };
   vk::Extent3D extent{ .width = 0, .height = 0, .depth = 0 };
-
-private:
-
   VmaAllocator allocator{ nullptr };
   VmaAllocation allocation{ nullptr };
 

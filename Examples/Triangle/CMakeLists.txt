@@ -18,12 +18,6 @@ set_target_properties(
     CXX_EXTENSIONS OFF
 )
 
-target_compile_definitions(
-    VulkanAbstractionsTriangle
-    PRIVATE
-    VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-)
-
 target_link_libraries(
     VulkanAbstractionsTriangle
     PRIVATE

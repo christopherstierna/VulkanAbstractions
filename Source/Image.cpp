@@ -83,35 +83,4 @@ Image::operator bool() const noexcept {
   return image != nullptr;
 }
 
-void Image::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
-  std::memcpy(
-    static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
-    static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
-    writeConfiguration.size
-  );
-
-  switch (writeConfiguration.flushConfiguration) {
-  case MemoryFlushConfiguration::FlushWhole:
-    vmaFlushAllocation(
-      allocator,
-      allocation,
-      0,
-      vk::WholeSize
-    );
-    break;
-
-  case MemoryFlushConfiguration::FlushSpecifiedRange:
-    vmaFlushAllocation(
-      allocator,
-      allocation,
-      writeConfiguration.flushOffset,
-      writeConfiguration.flushSize
-    );
-    break;
-
-  default:
-    break;
-  }
-}
-
 }

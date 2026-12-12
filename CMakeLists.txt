@@ -9,11 +9,12 @@ add_library(
     VulkanAbstractions
     STATIC
     Source/Context.cpp
-    Source/Pipeline.cpp
-    Source/VmaImplementation.cpp
-    Source/MemoryAllocator.cpp
-    Source/Buffer.cpp
-    Source/Image.cpp
+     Source/Pipeline.cpp
+     Source/VmaImplementation.cpp
+     Source/MemoryAllocator.cpp
+     Source/Buffer.cpp
+     Source/Image.cpp
+     Source/MemoryWrite.cpp
 )
 
 set_target_properties(
@@ -36,8 +37,9 @@ target_include_directories(
 
 target_compile_definitions(
     VulkanAbstractions
-    PRIVATE
+    PUBLIC
     VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
+    VULKAN_HPP_NO_EXCEPTIONS
 )
 
 find_package(Vulkan REQUIRED)

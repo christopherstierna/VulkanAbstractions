@@ -3,12 +3,9 @@
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.h>
 
-#include <VulkanAbstractions/MemoryWriteConfiguration.hpp>
-
 namespace vka {
 
-class Buffer {
-public:
+struct Buffer {
 
   Buffer(
     vk::Buffer buffer,
@@ -32,14 +29,9 @@ public:
 
   explicit operator bool() const noexcept;
 
-  void Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
-
   vk::Buffer buffer{ nullptr };
   vk::DeviceSize size{ 0 };
   void* mappedData{ nullptr };
-
-private:
-
   VmaAllocator allocator{ nullptr };
   VmaAllocation allocation{ nullptr };
 
