@@ -26,6 +26,8 @@ struct Context {
   std::uint32_t queueFamilyIndex{ 0 };
   vk::raii::Device device{ nullptr };
   vk::raii::Queue queue{ nullptr };
+
+  operator bool() noexcept;
 };
 
 std::expected<Context, std::string> CreateContext(const ApplicationInfo& appInfo) noexcept;

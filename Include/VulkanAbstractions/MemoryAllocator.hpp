@@ -37,6 +37,8 @@ struct ImageAllocationInfo {
 };
 
 struct MemoryAllocator {
+  explicit MemoryAllocator(VmaAllocator& allocator);
+
   MemoryAllocator() = default;
   ~MemoryAllocator() noexcept;
 
@@ -46,7 +48,7 @@ struct MemoryAllocator {
   MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept;
   MemoryAllocator& operator=(MemoryAllocator&& otherAllocator) noexcept;
 
-  explicit MemoryAllocator(VmaAllocator& allocator);
+  operator bool() noexcept;
 
   VmaAllocator allocator{ nullptr };
 };

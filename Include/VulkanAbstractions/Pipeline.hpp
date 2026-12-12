@@ -141,6 +141,8 @@ struct Pipeline {
   vk::raii::Pipeline pipeline{ nullptr };
   vk::raii::DescriptorPool descriptorPool{ nullptr };
   vk::raii::DescriptorSets descriptorSets{ nullptr };
+
+  operator bool() noexcept;
 };
 
 std::expected<Pipeline, std::string> CreatePipeline(

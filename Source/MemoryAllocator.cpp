@@ -32,6 +32,10 @@ MemoryAllocator::MemoryAllocator(VmaAllocator& allocator)
   allocator{ allocator }
 {}
 
+MemoryAllocator::operator bool() noexcept {
+  return allocator != nullptr;
+}
+
 std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulkanContext) noexcept {
   const VmaAllocatorCreateInfo allocatorCreateInfo{
     .flags = {},

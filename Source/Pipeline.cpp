@@ -178,6 +178,11 @@ std::expected<void, std::string> AllocateDescriptorSets(
 
 namespace vka {
 
+Pipeline::operator bool() noexcept {
+  return layout != nullptr |
+         pipeline != nullptr;
+}
+
 std::expected<Pipeline, std::string> CreatePipeline(
   Context& vulkanContext,
   const GraphicsPipelineInfo& graphicsPipelineInfo,

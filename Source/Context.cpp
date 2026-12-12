@@ -188,6 +188,13 @@ std::expected<vk::raii::Device, std::string> CreateDevice(
 
 namespace vka {
 
+Context::operator bool() noexcept {
+  return instance != nullptr |
+         physicalDevice != nullptr |
+         device != nullptr |
+         queue != nullptr;
+}
+
 std::expected<Context, std::string> CreateContext(const ApplicationInfo& appInfo) noexcept {
   Context context;
 
