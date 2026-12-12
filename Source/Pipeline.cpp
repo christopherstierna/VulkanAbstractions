@@ -179,7 +179,7 @@ std::expected<void, std::string> AllocateDescriptorSets(
 namespace vka {
 
 Pipeline::operator bool() noexcept {
-  return layout != nullptr |
+  return layout != nullptr &&
          pipeline != nullptr;
 }
 

@@ -189,9 +189,9 @@ std::expected<vk::raii::Device, std::string> CreateDevice(
 namespace vka {
 
 Context::operator bool() noexcept {
-  return instance != nullptr |
-         physicalDevice != nullptr |
-         device != nullptr |
+  return instance != nullptr &&
+         physicalDevice != nullptr &&
+         device != nullptr &&
          queue != nullptr;
 }
 
