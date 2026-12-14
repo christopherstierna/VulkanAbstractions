@@ -7,9 +7,9 @@
 
 namespace vka {
 
-struct Context;
-struct Buffer;
-struct Image;
+class Context;
+class Buffer;
+class Image;
 
 enum class MemoryAccessMode {
   DeviceLocal,
@@ -36,7 +36,7 @@ struct ImageAllocationInfo {
   MemoryAccessMode memoryAccessMode;
 };
 
-struct MemoryAllocator {
+class MemoryAllocator {
 public:
 
   MemoryAllocator() = default;
@@ -51,7 +51,7 @@ public:
   static std::expected<MemoryAllocator, std::string> Create(Context& vulkanContext) noexcept;
   std::expected<Buffer, std::string> AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo) noexcept;
   std::expected<Image, std::string> AllocateImage(const ImageAllocationInfo& imageAllocationInfo) noexcept;
-  bool IsValid() noexcept;
+  bool IsValid() const noexcept;
 
 private:
 

@@ -9,7 +9,7 @@
 
 namespace vka {
 
-struct Image {
+class Image {
 public:
 
   Image(
@@ -18,7 +18,7 @@ public:
     vk::Extent3D extent,
     VmaAllocator allocator,
     VmaAllocation allocation
-  );
+  ) noexcept;
 
   Image() = default;
   ~Image() noexcept;
@@ -33,7 +33,7 @@ public:
   bool operator==(std::nullptr_t) const noexcept;
 
   std::expected<void, std::string> Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
-  bool IsValid() noexcept;
+  bool IsValid() const noexcept;
 
   vk::Image image{ nullptr };
   vk::Extent3D extent{ .width = 0, .height = 0, .depth = 0 };

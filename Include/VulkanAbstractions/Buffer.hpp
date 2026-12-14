@@ -9,7 +9,7 @@
 
 namespace vka {
 
-struct Buffer {
+class Buffer {
 public:
 
   Buffer(
@@ -18,7 +18,7 @@ public:
     void* mappedData,
     VmaAllocator allocator,
     VmaAllocation allocation
-  );
+  ) noexcept;
 
   Buffer() = default;
   ~Buffer() noexcept;
@@ -33,7 +33,7 @@ public:
   bool operator==(std::nullptr_t) const noexcept;
 
   std::expected<void, std::string> Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
-  bool IsValid() noexcept;
+  bool IsValid() const noexcept;
 
   vk::Buffer buffer{ nullptr };
   vk::DeviceSize size{ 0 };

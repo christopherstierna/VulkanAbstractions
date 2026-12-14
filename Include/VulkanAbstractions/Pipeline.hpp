@@ -86,7 +86,7 @@ struct ColorBlendAttachmentState {
   vk::ColorComponentFlags colorWriteMask;
 };
 
-struct ColorBlendStateCreateInfo {
+struct ColorBlendStateInfo {
   vk::Bool32 logicOpEnable;
   vk::LogicOp logicOp;
   std::span<const ColorBlendAttachmentState> attachments;
@@ -106,7 +106,7 @@ struct GraphicsPipelineInfo {
   RasterizationStateInfo rasterizationStateInfo;
   MultisampleStateInfo multisampleStateInfo;
   DepthStencilStateInfo depthStencilStateInfo;
-  ColorBlendStateCreateInfo colorBlendStateInfo;
+  ColorBlendStateInfo colorBlendStateInfo;
   std::span<const vk::DynamicState> dynamicStates;
   std::span<const DescriptorSet> descriptorSets;
   std::span<const vk::PushConstantRange> pushConstantRanges;
@@ -134,7 +134,7 @@ struct DescriptorWrite {
   std::variant<std::span<const vk::DescriptorBufferInfo>, std::span<const vk::DescriptorImageInfo>> writes;
 };
 
-struct Pipeline {
+class Pipeline {
 public:
 
   Pipeline() = default;
@@ -146,7 +146,7 @@ public:
   Pipeline(Pipeline&&) noexcept = default;
   Pipeline& operator=(Pipeline&&) noexcept = default;
 
-  vk::Device device;
+  vk::Device device{ nullptr };
   std::vector<vk::raii::DescriptorSetLayout> descriptorSetLayouts;
   std::vector<std::size_t> descriptorSetOffsets;
   vk::raii::PipelineLayout layout{ nullptr };
@@ -167,7 +167,7 @@ public:
 
   vk::DescriptorSet GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex = 0) noexcept;
   void WriteDescriptors(std::span<const DescriptorWrite> descriptorWrites) noexcept;
-  bool IsValid() noexcept;
+  bool IsValid() const noexcept;
 
 };
 

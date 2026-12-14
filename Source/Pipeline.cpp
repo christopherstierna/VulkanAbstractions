@@ -68,7 +68,7 @@ std::expected<PipelineLayoutResult, std::string> CreatePipelineLayout(
 
     }
 
-    for (int i = 0; i < descriptorSet.numInstances; ++i) {
+    for (unsigned int i = 0; i < descriptorSet.numInstances; ++i) {
       auto descriptorSetLayoutResult = vulkanContext.device.createDescriptorSetLayout(
         vk::DescriptorSetLayoutCreateInfo{
          .bindingCount = static_cast<std::uint32_t>(descriptorSet.bindings.size()),
@@ -89,7 +89,7 @@ std::expected<PipelineLayoutResult, std::string> CreatePipelineLayout(
       result.descriptorSetLayoutHandles.emplace_back(pipeline.descriptorSetLayouts.back());
     }
 
-    pipeline.descriptorSetOffsets.emplace_back(descriptorSet.numInstances);
+    pipeline.descriptorSetOffsets.emplace_back(pipeline.descriptorSetOffsets.back() + descriptorSet.numInstances);
   }
 
   auto pipelineLayoutResult = vulkanContext.device.createPipelineLayout(
@@ -397,6 +397,10 @@ std::expected<Pipeline, std::string> Pipeline::Create(
     computePipelineInfo.pushConstantRanges
   );
 
+  if (!pipelineLayoutResult.has_value()) {
+    return std::unexpected{ pipelineLayoutResult.error() };
+  }
+
   auto pipelineResult = vulkanContext.device.createComputePipeline(
      nullptr,
      vk::ComputePipelineCreateInfo{
@@ -465,7 +469,7 @@ void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descripto
   device.updateDescriptorSets(writes, {});
 }
 
-bool Pipeline::IsValid() noexcept {
+bool Pipeline::IsValid() const noexcept {
   return layout != nullptr &&
        pipeline != nullptr;
 }

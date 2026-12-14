@@ -18,7 +18,7 @@ struct ApplicationInfo {
   std::uint32_t engineVersion;
 };
 
-struct Context {
+class Context {
 public:
 
   Context() = default;
@@ -39,7 +39,7 @@ public:
 
   static std::expected<Context, std::string> Create(const ApplicationInfo& appInfo) noexcept;
   std::expected<void, std::string> RecreateDeviceAndQueue() noexcept;
-  bool IsValid() noexcept;
+  bool IsValid() const noexcept;
 
 private:
 

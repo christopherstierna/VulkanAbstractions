@@ -9,7 +9,20 @@
 #include <expected>
 
 inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const std::filesystem::path& path) noexcept {
-  if (!std::filesystem::exists(path)) {
+  std::error_code errorCode;
+  const bool fileExists = std::filesystem::exists(path, errorCode);
+
+  if (errorCode) {
+    return std::unexpected{
+      std::format(
+        "Failed to find file \"{}\" because of OS error: {}",
+        path.string(),
+        errorCode.message()
+      )
+    };
+  }
+
+  if (!fileExists) {
     return std::unexpected{ std::format("Failed to open file \"{}\" because it does not exist", path.string()) };
   }
 
@@ -18,7 +31,18 @@ inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const s
     return std::unexpected{ std::format("Failed to open file \"{}\"", path.string()) };
   }
 
-  const auto size{ std::filesystem::file_size(path) };
+  const auto size{ std::filesystem::file_size(path, errorCode) };
+
+  if (errorCode) {
+    return std::unexpected{
+      std::format(
+        "Failed to determine file size of \"{}\" because of OS error: {}",
+        path.string(),
+        errorCode.message()
+      )
+    };
+  }
+
   if (size == 0) {
     return std::vector<std::byte>{};
   }

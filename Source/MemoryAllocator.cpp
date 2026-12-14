@@ -22,6 +22,14 @@ MemoryAllocator::MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept
 }
 
 MemoryAllocator& MemoryAllocator::operator=(MemoryAllocator&& otherAllocator) noexcept {
+  if (this == &otherAllocator) {
+    return *this;
+  }
+
+  if (allocator != nullptr) {
+    vmaDestroyAllocator(allocator);
+  }
+
   allocator = otherAllocator.allocator;
   otherAllocator.allocator = nullptr;
   return *this;
@@ -186,7 +194,7 @@ std::expected<Image, std::string> MemoryAllocator::AllocateImage(
    };
 }
 
-bool MemoryAllocator::IsValid() noexcept {
+bool MemoryAllocator::IsValid() const noexcept {
   return allocator != nullptr;
 }
 

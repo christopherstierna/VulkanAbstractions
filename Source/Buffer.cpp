@@ -1,5 +1,6 @@
 #include <cstring>
 #include <cstddef>
+#include <format>
 
 #include "Buffer.hpp"
 
@@ -11,7 +12,7 @@ Buffer::Buffer(
   void* mappedData,
   VmaAllocator allocator,
   VmaAllocation allocation
-)
+) noexcept
   :
   buffer{ buffer },
   size{ size },
@@ -80,6 +81,10 @@ bool Buffer::operator==(std::nullptr_t) const noexcept {
 }
 
 std::expected<void, std::string> Buffer::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
+  if (mappedData == nullptr) {
+    return std::unexpected{ "Failed to write to buffer because mapped data is nullptr" };
+  }
+
   std::memcpy(
       static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
       static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
@@ -123,7 +128,7 @@ std::expected<void, std::string> Buffer::Write(const MemoryWriteConfiguration& w
   return {};
 }
 
-bool Buffer::IsValid() noexcept {
+bool Buffer::IsValid() const noexcept {
   return buffer != nullptr;
 }
 

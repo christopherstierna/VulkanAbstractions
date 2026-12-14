@@ -102,7 +102,7 @@ std::expected<void, std::string> Context::RecreateDeviceAndQueue() noexcept {
   return {};
 }
 
-bool Context::IsValid() noexcept {
+bool Context::IsValid() const noexcept {
   return instance != nullptr &&
        physicalDevice != nullptr &&
        device != nullptr &&
@@ -200,7 +200,7 @@ std::expected<void, std::string> Context::SelectQueueFamilyIndex() noexcept {
 #endif
 
     if ((flags & requiredQueueFlags) == requiredQueueFlags) {
-      queueFamilyIndex = i;
+      queueFamilyIndex = static_cast<std::uint32_t>(i);
       return {};
     }
   }

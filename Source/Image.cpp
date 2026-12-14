@@ -1,5 +1,6 @@
 #include <cstring>
 #include <cstddef>
+#include <format>
 
 #include "Image.hpp"
 
@@ -11,7 +12,7 @@ Image::Image(
   const vk::Extent3D extent,
   VmaAllocator allocator,
   VmaAllocation allocation
-)
+) noexcept
   :
   image{ image },
   extent{ extent },
@@ -80,6 +81,10 @@ bool Image::operator==(std::nullptr_t) const noexcept {
 }
 
 std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
+  if (mappedData == nullptr) {
+    return std::unexpected{ "Failed to write to image because mapped data is nullptr" };
+  }
+
   std::memcpy(
     static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
     static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
@@ -114,7 +119,7 @@ std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& wr
   if (flushResult != VK_SUCCESS) {
     return std::unexpected{
       std::format(
-        "Failed to flush buffer memory write: {}",
+        "Failed to flush image memory write: {}",
         vk::to_string(static_cast<vk::Result>(flushResult)
       ))
     };
@@ -123,7 +128,7 @@ std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& wr
   return {};
 }
 
-bool Image::IsValid() noexcept {
+bool Image::IsValid() const noexcept {
   return image != nullptr;
 }
 

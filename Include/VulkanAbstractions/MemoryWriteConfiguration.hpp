@@ -4,8 +4,8 @@
 
 namespace vka {
 
-struct Buffer;
-struct Image;
+class Buffer;
+class Image;
 
 enum class MemoryFlushConfiguration {
   DontFlush,

@@ -477,7 +477,7 @@ vka::Pipeline& App::GetTrianglePipeline() {
             .depthBoundsTestEnable = vk::False,
             .stencilTestEnable = vk::False,
           },
-          .colorBlendStateInfo = vka::ColorBlendStateCreateInfo{
+          .colorBlendStateInfo = vka::ColorBlendStateInfo{
             .logicOpEnable = vk::False,
             .attachments = std::array{
               vka::ColorBlendAttachmentState{
