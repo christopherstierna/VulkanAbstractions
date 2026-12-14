@@ -178,18 +178,14 @@ std::expected<void, std::string> AllocateDescriptorSets(
 
 namespace vka {
 
-Pipeline::operator bool() noexcept {
-  return layout != nullptr &&
-         pipeline != nullptr;
-}
-
-std::expected<Pipeline, std::string> CreatePipeline(
+std::expected<Pipeline, std::string> Pipeline::Create(
   Context& vulkanContext,
   const GraphicsPipelineInfo& graphicsPipelineInfo,
   const RenderingInfo& renderingInfo
 ) noexcept
 {
   Pipeline pipeline;
+  pipeline.device = vulkanContext.device;
 
   std::vector<vk::raii::ShaderModule> shaderModules;
   std::vector<vk::SpecializationInfo> specializationInfos;
@@ -365,12 +361,13 @@ std::expected<Pipeline, std::string> CreatePipeline(
   return pipeline;
 }
 
-std::expected<Pipeline, std::string> CreatePipeline(
+std::expected<Pipeline, std::string> Pipeline::Create(
   Context& vulkanContext,
   const ComputePipelineInfo& computePipelineInfo
 ) noexcept
 {
   Pipeline pipeline;
+  pipeline.device = vulkanContext.device;
 
   auto shaderModuleResult = CreateShaderModule(vulkanContext, computePipelineInfo.shaderStageInfo.shaderPath);
   if (!shaderModuleResult) {
@@ -429,26 +426,16 @@ std::expected<Pipeline, std::string> CreatePipeline(
   return pipeline;
 }
 
-vk::DescriptorSet PipelineGetDescriptorSet(
-  Pipeline& pipeline,
-  std::size_t setIndex,
-  std::size_t instanceIndex
-) noexcept
-{
-  return pipeline.descriptorSets[pipeline.descriptorSetOffsets[setIndex] + instanceIndex];
+vk::DescriptorSet Pipeline::GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex) noexcept {
+  return descriptorSets[descriptorSetOffsets[setIndex] + instanceIndex];
 }
 
-void PipelineWriteDescriptors(
-  Context& vulkanContext,
-  Pipeline& pipeline,
-  const std::span<const DescriptorWrite> descriptorWrites
-) noexcept
-{
+void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descriptorWrites) noexcept {
   std::vector<vk::WriteDescriptorSet> writes;
 
   for (const auto& descriptorWrite : descriptorWrites) {
     vk::WriteDescriptorSet write{
-      .dstSet = PipelineGetDescriptorSet(pipeline, descriptorWrite.set, descriptorWrite.instanceIndex),
+      .dstSet = GetDescriptorSet(descriptorWrite.set, descriptorWrite.instanceIndex),
       .dstBinding = descriptorWrite.binding,
       .dstArrayElement = descriptorWrite.arrayElement,
       .descriptorCount = 0,
@@ -475,7 +462,12 @@ void PipelineWriteDescriptors(
     writes.emplace_back(write);
   }
 
-  vulkanContext.device.updateDescriptorSets(writes, {});
+  device.updateDescriptorSets(writes, {});
+}
+
+bool Pipeline::IsValid() noexcept {
+  return layout != nullptr &&
+       pipeline != nullptr;
 }
 
 }

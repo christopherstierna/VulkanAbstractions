@@ -135,6 +135,18 @@ struct DescriptorWrite {
 };
 
 struct Pipeline {
+public:
+
+  Pipeline() = default;
+  ~Pipeline() noexcept = default;
+
+  Pipeline(const Pipeline&) = delete;
+  Pipeline& operator=(const Pipeline&) = delete;
+
+  Pipeline(Pipeline&&) noexcept = default;
+  Pipeline& operator=(Pipeline&&) noexcept = default;
+
+  vk::Device device;
   std::vector<vk::raii::DescriptorSetLayout> descriptorSetLayouts;
   std::vector<std::size_t> descriptorSetOffsets;
   vk::raii::PipelineLayout layout{ nullptr };
@@ -142,30 +154,21 @@ struct Pipeline {
   vk::raii::DescriptorPool descriptorPool{ nullptr };
   vk::raii::DescriptorSets descriptorSets{ nullptr };
 
-  operator bool() noexcept;
+  static std::expected<Pipeline, std::string> Create(
+    Context& vulkanContext,
+    const GraphicsPipelineInfo& graphicsPipelineInfo,
+    const RenderingInfo& renderingInfo
+  ) noexcept;
+
+  static std::expected<Pipeline, std::string> Create(
+    Context& vulkanContext,
+    const ComputePipelineInfo& computePipelineInfo
+  ) noexcept;
+
+  vk::DescriptorSet GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex = 0) noexcept;
+  void WriteDescriptors(std::span<const DescriptorWrite> descriptorWrites) noexcept;
+  bool IsValid() noexcept;
+
 };
-
-std::expected<Pipeline, std::string> CreatePipeline(
-  Context& vulkanContext,
-  const GraphicsPipelineInfo& graphicsPipelineInfo,
-  const RenderingInfo& renderingInfo
-) noexcept;
-
-std::expected<Pipeline, std::string> CreatePipeline(
-  Context& vulkanContext,
-  const ComputePipelineInfo& computePipelineInfo
-) noexcept;
-
-vk::DescriptorSet PipelineGetDescriptorSet(
-  Pipeline& pipeline,
-  std::size_t setIndex,
-  std::size_t instanceIndex = 0
-) noexcept;
-
-void PipelineWriteDescriptors(
-  Context& vulkanContext,
-  Pipeline& pipeline,
-  std::span<const DescriptorWrite> descriptorWrites
-) noexcept;
 
 }

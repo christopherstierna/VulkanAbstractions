@@ -1,11 +1,16 @@
 #pragma once
 
+#include <expected>
+
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.h>
+
+#include <VulkanAbstractions/MemoryWriteConfiguration.hpp>
 
 namespace vka {
 
 struct Image {
+public:
 
   Image(
     vk::Image image,
@@ -27,11 +32,15 @@ struct Image {
   Image& operator=(std::nullptr_t) noexcept;
   bool operator==(std::nullptr_t) const noexcept;
 
-  explicit operator bool() const noexcept;
+  std::expected<void, std::string> Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
+  bool IsValid() noexcept;
 
   vk::Image image{ nullptr };
-  void* mappedData{ nullptr };
   vk::Extent3D extent{ .width = 0, .height = 0, .depth = 0 };
+  void* mappedData{ nullptr };
+
+private:
+
   VmaAllocator allocator{ nullptr };
   VmaAllocation allocation{ nullptr };
 

@@ -9,12 +9,11 @@ add_library(
     VulkanAbstractions
     STATIC
     Source/Context.cpp
-     Source/Pipeline.cpp
-     Source/VmaImplementation.cpp
-     Source/MemoryAllocator.cpp
-     Source/Buffer.cpp
-     Source/Image.cpp
-     Source/MemoryWrite.cpp
+    Source/Pipeline.cpp
+    Source/VmaImplementation.cpp
+    Source/MemoryAllocator.cpp
+    Source/Buffer.cpp
+    Source/Image.cpp
 )
 
 set_target_properties(

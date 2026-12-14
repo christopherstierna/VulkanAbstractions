@@ -8,11 +8,11 @@
 int main() {
   SDL_Init(SDL_INIT_VIDEO); // Hack because VKA_ONLY_COMPUTE is OFF when building examples
 
-  auto vulkanContextResult = vka::CreateContext(vka::ApplicationInfo{
-      .applicationName = "GpuInfo",
-      .applicationVersion = vk::makeVersion(1, 0, 0),
-      .engineName = "No Engine",
-      .engineVersion = vk::makeVersion(1, 0, 0),
+  auto vulkanContextResult = vka::Context::Create(vka::ApplicationInfo{
+    .applicationName = "GpuInfo",
+    .applicationVersion = vk::makeVersion(1, 0, 0),
+    .engineName = "No Engine",
+    .engineVersion = vk::makeVersion(1, 0, 0),
   });
 
   if (!vulkanContextResult) {

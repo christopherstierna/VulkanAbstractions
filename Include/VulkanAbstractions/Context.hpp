@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <expected>
 #include <string>
 
@@ -20,6 +19,17 @@ struct ApplicationInfo {
 };
 
 struct Context {
+public:
+
+  Context() = default;
+  ~Context() noexcept = default;
+
+  Context(const Context&) = delete;
+  Context& operator=(const Context&) = delete;
+
+  Context(Context&&) noexcept = default;
+  Context& operator=(Context&&) noexcept = default;
+
   vk::raii::Context context;
   vk::raii::Instance instance{ nullptr };
   vk::raii::PhysicalDevice physicalDevice{ nullptr };
@@ -27,10 +37,18 @@ struct Context {
   vk::raii::Device device{ nullptr };
   vk::raii::Queue queue{ nullptr };
 
-  operator bool() noexcept;
+  static std::expected<Context, std::string> Create(const ApplicationInfo& appInfo) noexcept;
+  std::expected<void, std::string> RecreateDeviceAndQueue() noexcept;
+  bool IsValid() noexcept;
+
+private:
+
+  std::expected<void, std::string> CreateInstance(const ApplicationInfo& appInfo) noexcept;
+  std::expected<void, std::string> SelectPhysicalDevice() noexcept;
+  std::expected<void, std::string> SelectQueueFamilyIndex() noexcept;
+  std::expected<void, std::string> CreateDeviceAndQueue() noexcept;
+
 };
 
-std::expected<Context, std::string> CreateContext(const ApplicationInfo& appInfo) noexcept;
-std::optional<std::string> RecreateContextDeviceAndQueue(Context& context) noexcept;
 
 }

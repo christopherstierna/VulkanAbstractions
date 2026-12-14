@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <expected>
-#include <string>
 
 namespace vka {
 
@@ -24,15 +22,5 @@ struct MemoryWriteConfiguration {
   std::uint64_t flushOffset;
   std::uint64_t flushSize;
 };
-
-std::expected<void, std::string> WriteToBuffer(
-  Buffer& buffer,
-  const MemoryWriteConfiguration& writeConfiguration
-) noexcept;
-
-std::expected<void, std::string> WriteToImage(
-  Image& image,
-  const MemoryWriteConfiguration& writeConfiguration
-) noexcept;
 
 }

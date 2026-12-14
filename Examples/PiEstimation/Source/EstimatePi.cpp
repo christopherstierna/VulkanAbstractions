@@ -24,7 +24,7 @@ float EstimatePi() {
   constexpr std::uint32_t numWorkers{ 10000 }; // 10 000
   constexpr std::uint32_t samplesPerWorker{ 1000000 }; // 1 000 000
 
-  auto vulkanContextResult = vka::CreateContext(vka::ApplicationInfo{
+  auto vulkanContextResult = vka::Context::Create(vka::ApplicationInfo{
     .applicationName = "Pi Estimation",
     .applicationVersion = vk::makeVersion(1, 0, 0),
     .engineName = "No Engine",
@@ -37,32 +37,26 @@ float EstimatePi() {
 
   vka::Context vulkanContext{ std::move(vulkanContextResult.value()) };
 
-  auto memoryAllocatorResult = vka::CreateMemoryAllocator(vulkanContext);
+  auto memoryAllocatorResult = vka::MemoryAllocator::Create(vulkanContext);
   if (!memoryAllocatorResult) {
     throw std::runtime_error{ memoryAllocatorResult.error() };
   }
 
   vka::MemoryAllocator vulkanMemoryAllocator{ std::move(memoryAllocatorResult.value()) };
 
-  vka::Buffer workerPiBuffer = *vka::AllocateBuffer(
-    vulkanMemoryAllocator,
-    {
+  vka::Buffer workerPiBuffer = *vulkanMemoryAllocator.AllocateBuffer({
     .size = sizeof(float) * numWorkers,
     .usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferSrc,
     .memoryAccessMode = vka::MemoryAccessMode::DeviceLocal,
-    }
-  );
+  });
 
-  vka::Buffer hostPiBuffer = *vka::AllocateBuffer(
-    vulkanMemoryAllocator,
-    {
+  vka::Buffer hostPiBuffer = *vulkanMemoryAllocator.AllocateBuffer({
     .size = workerPiBuffer.size,
     .usage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
     .memoryAccessMode = vka::MemoryAccessMode::HostRandomReadAndWrite,
-    }
-  );
+  });
 
-  vka::Pipeline estimatePiPipeline = *vka::CreatePipeline(
+  vka::Pipeline estimatePiPipeline = *vka::Pipeline::Create(
     vulkanContext,
     vka::ComputePipelineInfo{
       .shaderStageInfo = vka::ShaderStageInfo{
@@ -130,9 +124,7 @@ float EstimatePi() {
   commandBuffer.reset();
   commandBuffer.begin({});
 
-  vka::PipelineWriteDescriptors(
-    vulkanContext,
-    estimatePiPipeline,
+  estimatePiPipeline.WriteDescriptors(
     std::array{
       vka::DescriptorWrite{
         .set = 0,
@@ -159,7 +151,7 @@ float EstimatePi() {
     vk::PipelineBindPoint::eCompute,
     estimatePiPipeline.layout,
     0,
-    vka::PipelineGetDescriptorSet(estimatePiPipeline, 0),
+    estimatePiPipeline.GetDescriptorSet(0),
     nullptr
   );
 

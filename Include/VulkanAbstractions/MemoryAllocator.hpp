@@ -37,7 +37,7 @@ struct ImageAllocationInfo {
 };
 
 struct MemoryAllocator {
-  explicit MemoryAllocator(VmaAllocator& allocator);
+public:
 
   MemoryAllocator() = default;
   ~MemoryAllocator() noexcept;
@@ -48,21 +48,15 @@ struct MemoryAllocator {
   MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept;
   MemoryAllocator& operator=(MemoryAllocator&& otherAllocator) noexcept;
 
-  operator bool() noexcept;
+  static std::expected<MemoryAllocator, std::string> Create(Context& vulkanContext) noexcept;
+  std::expected<Buffer, std::string> AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo) noexcept;
+  std::expected<Image, std::string> AllocateImage(const ImageAllocationInfo& imageAllocationInfo) noexcept;
+  bool IsValid() noexcept;
+
+private:
 
   VmaAllocator allocator{ nullptr };
+
 };
-
-std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulkanContext) noexcept;
-
-std::expected<Buffer, std::string> AllocateBuffer(
-  MemoryAllocator& memoryAllocator,
-  const BufferAllocationInfo& bufferAllocationInfo
-);
-
-std::expected<Image, std::string> AllocateImage(
-  MemoryAllocator& memoryAllocator,
-  const ImageAllocationInfo& imageAllocationInfo
-);
 
 }

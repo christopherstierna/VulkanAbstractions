@@ -79,7 +79,51 @@ bool Buffer::operator==(std::nullptr_t) const noexcept {
   return buffer == nullptr;
 }
 
-Buffer::operator bool() const noexcept {
+std::expected<void, std::string> Buffer::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
+  std::memcpy(
+      static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
+      static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
+      writeConfiguration.size
+    );
+
+  VkResult flushResult = VK_SUCCESS;
+
+  switch (writeConfiguration.flushConfiguration) {
+  case MemoryFlushConfiguration::FlushWhole:
+    flushResult = vmaFlushAllocation(
+      allocator,
+      allocation,
+      0,
+      vk::WholeSize
+    );
+    break;
+
+  case MemoryFlushConfiguration::FlushSpecifiedRange:
+    flushResult = vmaFlushAllocation(
+      allocator,
+      allocation,
+      writeConfiguration.flushOffset,
+      writeConfiguration.flushSize
+    );
+    break;
+
+  default:
+    break;
+  }
+
+  if (flushResult != VK_SUCCESS) {
+    return std::unexpected{
+      std::format(
+        "Failed to flush buffer memory write: {}",
+        vk::to_string(static_cast<vk::Result>(flushResult)
+      ))
+    };
+  }
+
+  return {};
+}
+
+bool Buffer::IsValid() noexcept {
   return buffer != nullptr;
 }
 

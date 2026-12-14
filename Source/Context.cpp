@@ -60,7 +60,56 @@ std::expected<std::vector<std::string>, std::string> GetRequiredExtensions() noe
   return requiredExtensions;
 }
 
-std::expected<vk::raii::Instance, std::string> CreateInstance(const vka::ApplicationInfo& appInfo, const vk::raii::Context& context) noexcept {
+}
+
+namespace vka {
+
+std::expected<Context, std::string> Context::Create(const ApplicationInfo& appInfo) noexcept {
+  Context context;
+
+  auto instanceResult = context.CreateInstance(appInfo);
+  if (!instanceResult) {
+    return std::unexpected{ instanceResult.error() };
+  }
+
+  auto physicalDeviceResult = context.SelectPhysicalDevice();
+  if (!physicalDeviceResult) {
+    return std::unexpected{ physicalDeviceResult.error() };
+  }
+
+  const auto queueFamilyIndexResult = context.SelectQueueFamilyIndex();
+  if (!queueFamilyIndexResult) {
+    return std::unexpected{ queueFamilyIndexResult.error() };
+  }
+
+  auto deviceAndQueueResult = context.CreateDeviceAndQueue();
+  if (!deviceAndQueueResult) {
+    return std::unexpected{ deviceAndQueueResult.error() };
+  }
+
+  return context;
+}
+
+std::expected<void, std::string> Context::RecreateDeviceAndQueue() noexcept {
+  queue = nullptr;
+  device = nullptr;
+
+  auto deviceAndQueueResult = CreateDeviceAndQueue();
+  if (!deviceAndQueueResult) {
+    return std::unexpected{ deviceAndQueueResult.error() };
+  }
+
+  return {};
+}
+
+bool Context::IsValid() noexcept {
+  return instance != nullptr &&
+       physicalDevice != nullptr &&
+       device != nullptr &&
+       queue != nullptr;
+}
+
+std::expected<void, std::string> Context::CreateInstance(const ApplicationInfo& appInfo) noexcept {
   const auto requiredExtensions = GetRequiredExtensions();
   if (!requiredExtensions) {
     return std::unexpected{ requiredExtensions.error() };
@@ -71,33 +120,35 @@ std::expected<vk::raii::Instance, std::string> CreateInstance(const vka::Applica
     rawExtensions.emplace_back(extension.data());
   }
 
-  const std::span validationLayers = vka::GetRequiredValidationLayers();
+  const std::span validationLayers = GetRequiredValidationLayers();
 
   const vk::ApplicationInfo applicationInfo{
     .pApplicationName = appInfo.applicationName.c_str(),
     .applicationVersion = appInfo.applicationVersion,
     .pEngineName = appInfo.engineName.c_str(),
     .engineVersion = appInfo.engineVersion,
-    .apiVersion = vka::VulkanVersion,
+    .apiVersion = VulkanVersion,
   };
 
   const vk::InstanceCreateInfo instanceInfo{
     .pApplicationInfo = &applicationInfo,
-    .enabledLayerCount = vka::ValidationLayersEnabled ? static_cast<std::uint32_t>(validationLayers.size()) : 0,
+    .enabledLayerCount = ValidationLayersEnabled ? static_cast<std::uint32_t>(validationLayers.size()) : 0,
     .ppEnabledLayerNames = validationLayers.data(),
     .enabledExtensionCount = static_cast<std::uint32_t>(rawExtensions.size()),
     .ppEnabledExtensionNames = rawExtensions.data(),
   };
 
-  const auto instanceResult = vk::createInstance(instanceInfo);
+  auto instanceResult = vk::createInstance(instanceInfo);
   if (!instanceResult.has_value()) {
     return std::unexpected{ std::format("Failed to create instance: {}", vk::to_string(instanceResult.result)) };
   }
 
-  return vk::raii::Instance{ context, instanceResult.value };
+  instance = vk::raii::Instance{ context, instanceResult.value };
+
+  return {};
 }
 
-std::expected<vk::raii::PhysicalDevice, std::string> SelectPhysicalDevice(vk::raii::Instance& instance) noexcept {
+std::expected<void, std::string> Context::SelectPhysicalDevice() noexcept {
   if (instance == nullptr) {
     return std::unexpected{ "Failed to select physical device because instance is null" };
   }
@@ -110,7 +161,7 @@ std::expected<vk::raii::PhysicalDevice, std::string> SelectPhysicalDevice(vk::ra
   }
 
   for (const vk::PhysicalDevice candidate : *candidates) {
-    scores.emplace_back(vka::GetPhysicalDeviceScore(candidate));
+    scores.emplace_back(GetPhysicalDeviceScore(candidate));
   }
 
   if (scores.size() == 0) {
@@ -130,10 +181,12 @@ std::expected<vk::raii::PhysicalDevice, std::string> SelectPhysicalDevice(vk::ra
     return std::unexpected{ "Failed to find suitable physical device" };
   }
 
-  return std::move((*candidates)[highestScoreIndex]);
+  physicalDevice = std::move((*candidates)[highestScoreIndex]);
+
+  return {};
 }
 
-std::expected<std::uint32_t, std::string> SelectQueueFamilyIndex(vk::PhysicalDevice physicalDevice) noexcept {
+std::expected<void, std::string> Context::SelectQueueFamilyIndex() noexcept {
   const std::vector queueFamiliesProperties = physicalDevice.getQueueFamilyProperties();
 
   for (std::size_t i = 0; i < queueFamiliesProperties.size(); ++i) {
@@ -147,17 +200,15 @@ std::expected<std::uint32_t, std::string> SelectQueueFamilyIndex(vk::PhysicalDev
 #endif
 
     if ((flags & requiredQueueFlags) == requiredQueueFlags) {
-      return i;
+      queueFamilyIndex = i;
+      return {};
     }
   }
 
   return std::unexpected{ "Failed to find valid queue family" };
 }
 
-std::expected<vk::raii::Device, std::string> CreateDevice(
-  vk::raii::PhysicalDevice& physicalDevice,
-  const std::uint32_t queueFamilyIndex) noexcept
-{
+std::expected<void, std::string> Context::CreateDeviceAndQueue() noexcept {
   constexpr float queuePriority{ 1.0F };
 
   const vk::DeviceQueueCreateInfo deviceQueueInfo{
@@ -166,10 +217,10 @@ std::expected<vk::raii::Device, std::string> CreateDevice(
     .pQueuePriorities = &queuePriority
   };
 
-  const std::span deviceExtensions = vka::GetRequiredDeviceExtensions();
+  const std::span deviceExtensions = GetRequiredDeviceExtensions();
 
   const vk::DeviceCreateInfo deviceInfo{
-    .pNext = &vka::GetRequiredDeviceFeatures(),
+    .pNext = &GetRequiredDeviceFeatures(),
     .queueCreateInfoCount = 1,
     .pQueueCreateInfos = &deviceQueueInfo,
     .enabledExtensionCount = static_cast<std::uint32_t>(deviceExtensions.size()),
@@ -181,63 +232,8 @@ std::expected<vk::raii::Device, std::string> CreateDevice(
     return std::unexpected{ std::format("Failed to create device: {}", vk::to_string(deviceResult.result)) };
   }
 
-  return std::move(deviceResult.value);
-}
-
-}
-
-namespace vka {
-
-Context::operator bool() noexcept {
-  return instance != nullptr &&
-         physicalDevice != nullptr &&
-         device != nullptr &&
-         queue != nullptr;
-}
-
-std::expected<Context, std::string> CreateContext(const ApplicationInfo& appInfo) noexcept {
-  Context context;
-
-  auto instanceResult = CreateInstance(appInfo, context.context);
-  if (!instanceResult) {
-    return std::unexpected{ instanceResult.error() };
-  }
-
-  context.instance = std::move(instanceResult.value());
-
-  auto physicalDeviceResult = SelectPhysicalDevice(context.instance);
-  if (!physicalDeviceResult) {
-    return std::unexpected{ physicalDeviceResult.error() };
-  }
-
-  context.physicalDevice = std::move(physicalDeviceResult.value());
-
-  const auto queueFamilyIndexResult = SelectQueueFamilyIndex(context.physicalDevice);
-  if (!queueFamilyIndexResult) {
-    return std::unexpected{ queueFamilyIndexResult.error() };
-  }
-
-  context.queueFamilyIndex = queueFamilyIndexResult.value();
-
-  auto deviceResult = CreateDevice(context.physicalDevice, context.queueFamilyIndex);
-  if (!deviceResult) {
-    return std::unexpected{ deviceResult.error() };
-  }
-
-  context.device = std::move(deviceResult.value());
-  context.queue = context.device.getQueue(context.queueFamilyIndex, 0);
-
-  return context;
-}
-
-std::optional<std::string> RecreateContextDeviceAndQueue(Context& context) noexcept {
-  auto deviceResult = CreateDevice(context.physicalDevice, context.queueFamilyIndex);
-  if (!deviceResult) {
-    return deviceResult.error();
-  }
-
-  context.device = std::move(deviceResult.value());
-  context.queue = context.device.getQueue(context.queueFamilyIndex, 0);
+  device = std::move(deviceResult.value);
+  queue = device.getQueue(queueFamilyIndex, 0);
 
   return {};
 }

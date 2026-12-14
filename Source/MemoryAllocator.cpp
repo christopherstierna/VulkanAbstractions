@@ -27,16 +27,7 @@ MemoryAllocator& MemoryAllocator::operator=(MemoryAllocator&& otherAllocator) no
   return *this;
 }
 
-MemoryAllocator::MemoryAllocator(VmaAllocator& allocator)
-  :
-  allocator{ allocator }
-{}
-
-MemoryAllocator::operator bool() noexcept {
-  return allocator != nullptr;
-}
-
-std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulkanContext) noexcept {
+std::expected<MemoryAllocator, std::string> MemoryAllocator::Create(Context& vulkanContext) noexcept {
   const VmaAllocatorCreateInfo allocatorCreateInfo{
     .flags = {},
     .physicalDevice = *vulkanContext.physicalDevice,
@@ -46,8 +37,8 @@ std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulka
     .vulkanApiVersion = VulkanVersion,
   };
 
-  VmaAllocator allocator;
-  const VkResult result = vmaCreateAllocator(&allocatorCreateInfo, &allocator);
+  MemoryAllocator allocator;
+  const VkResult result = vmaCreateAllocator(&allocatorCreateInfo, &allocator.allocator);
 
   if (result != VK_SUCCESS) {
     return std::unexpected{
@@ -58,13 +49,12 @@ std::expected<MemoryAllocator, std::string> CreateMemoryAllocator(Context& vulka
     };
   }
 
-  return MemoryAllocator{ allocator };
+  return allocator;
 }
 
-std::expected<Buffer, std::string> AllocateBuffer(
-  MemoryAllocator& memoryAllocator,
+std::expected<Buffer, std::string> MemoryAllocator::AllocateBuffer(
   const BufferAllocationInfo& bufferAllocationInfo
-)
+) noexcept
 {
   const VkBufferCreateInfo bufferCreateInfo{
     .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -99,7 +89,7 @@ std::expected<Buffer, std::string> AllocateBuffer(
   VmaAllocationInfo allocationInfo;
 
   const VkResult result = vmaCreateBuffer(
-    memoryAllocator.allocator,
+    allocator,
     &bufferCreateInfo,
     &allocationCreateInfo,
     &buffer,
@@ -120,15 +110,14 @@ std::expected<Buffer, std::string> AllocateBuffer(
     buffer,
     bufferAllocationInfo.size,
     bufferAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
-    memoryAllocator.allocator,
+    allocator,
     allocation,
   };
 }
 
-std::expected<Image, std::string> AllocateImage(
-  MemoryAllocator& memoryAllocator,
+std::expected<Image, std::string> MemoryAllocator::AllocateImage(
   const ImageAllocationInfo& imageAllocationInfo
-)
+) noexcept
 {
    const VkImageCreateInfo imageCreateInfo{
      .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -171,7 +160,7 @@ std::expected<Image, std::string> AllocateImage(
    allocationInfo.pMappedData = nullptr;
 
    const VkResult result = vmaCreateImage(
-     memoryAllocator.allocator,
+     allocator,
      &imageCreateInfo,
      &allocationCreateInfo,
      &image,
@@ -192,9 +181,13 @@ std::expected<Image, std::string> AllocateImage(
      image,
      imageAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
      imageAllocationInfo.extent,
-     memoryAllocator.allocator,
+     allocator,
      allocation,
    };
+}
+
+bool MemoryAllocator::IsValid() noexcept {
+  return allocator != nullptr;
 }
 
 }

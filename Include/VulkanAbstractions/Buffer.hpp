@@ -1,11 +1,16 @@
 #pragma once
 
+#include <expected>
+
 #include <vulkan/vulkan.hpp>
 #include <vk_mem_alloc.h>
+
+#include <VulkanAbstractions/MemoryWriteConfiguration.hpp>
 
 namespace vka {
 
 struct Buffer {
+public:
 
   Buffer(
     vk::Buffer buffer,
@@ -27,11 +32,15 @@ struct Buffer {
   Buffer& operator=(std::nullptr_t) noexcept;
   bool operator==(std::nullptr_t) const noexcept;
 
-  explicit operator bool() const noexcept;
+  std::expected<void, std::string> Write(const MemoryWriteConfiguration& writeConfiguration) noexcept;
+  bool IsValid() noexcept;
 
   vk::Buffer buffer{ nullptr };
   vk::DeviceSize size{ 0 };
   void* mappedData{ nullptr };
+
+private:
+
   VmaAllocator allocator{ nullptr };
   VmaAllocation allocation{ nullptr };
 

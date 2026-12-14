@@ -14,8 +14,8 @@ Image::Image(
 )
   :
   image{ image },
-  mappedData{ mappedData },
   extent{ extent },
+  mappedData{ mappedData },
   allocator{ allocator },
   allocation{ allocation }
 {}
@@ -29,14 +29,14 @@ Image::~Image() noexcept {
 Image::Image(Image&& otherImage) noexcept
   :
   image{ otherImage.image },
-  mappedData{ otherImage.mappedData },
   extent{ otherImage.extent },
+  mappedData{ otherImage.mappedData },
   allocator{ otherImage.allocator },
   allocation{ otherImage.allocation }
 {
   otherImage.image = nullptr;
-  otherImage.mappedData = nullptr;
   otherImage.extent = vk::Extent3D{ .width = 0, .height = 0, .depth = 0 };
+  otherImage.mappedData = nullptr;
   otherImage.allocator = nullptr;
   otherImage.allocation = nullptr;
 }
@@ -47,14 +47,14 @@ Image& Image::operator=(Image&& otherImage) noexcept {
   }
 
   image = otherImage.image;
-  mappedData = otherImage.mappedData;
   extent = otherImage.extent;
+  mappedData = otherImage.mappedData;
   allocator = otherImage.allocator;
   allocation = otherImage.allocation;
 
   otherImage.image = nullptr;
-  otherImage.mappedData = nullptr;
   otherImage.extent = vk::Extent3D{ .width = 0, .height = 0, .depth = 0 };
+  otherImage.mappedData = nullptr;
   otherImage.allocator = nullptr;
   otherImage.allocation = nullptr;
 
@@ -67,8 +67,8 @@ Image& Image::operator=(std::nullptr_t) noexcept {
   }
 
   image = nullptr;
-  mappedData = nullptr;
   extent = vk::Extent3D{ .width = 0, .height = 0, .depth = 0 };
+  mappedData = nullptr;
   allocator = nullptr;
   allocation = nullptr;
 
@@ -79,7 +79,51 @@ bool Image::operator==(std::nullptr_t) const noexcept {
   return image == nullptr;
 }
 
-Image::operator bool() const noexcept {
+std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
+  std::memcpy(
+    static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
+    static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
+    writeConfiguration.size
+  );
+
+  VkResult flushResult = VK_SUCCESS;
+
+  switch (writeConfiguration.flushConfiguration) {
+  case MemoryFlushConfiguration::FlushWhole:
+    flushResult = vmaFlushAllocation(
+      allocator,
+      allocation,
+      0,
+      vk::WholeSize
+    );
+    break;
+
+  case MemoryFlushConfiguration::FlushSpecifiedRange:
+    flushResult = vmaFlushAllocation(
+      allocator,
+      allocation,
+      writeConfiguration.flushOffset,
+      writeConfiguration.flushSize
+    );
+    break;
+
+  default:
+    break;
+  }
+
+  if (flushResult != VK_SUCCESS) {
+    return std::unexpected{
+      std::format(
+        "Failed to flush buffer memory write: {}",
+        vk::to_string(static_cast<vk::Result>(flushResult)
+      ))
+    };
+  }
+
+  return {};
+}
+
+bool Image::IsValid() noexcept {
   return image != nullptr;
 }
 

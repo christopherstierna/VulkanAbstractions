@@ -21,7 +21,7 @@ App::App() {
     throw std::runtime_error{ std::format("Failed to create window: {}", SDL_GetError()) };
   }
 
-  auto vulkanContextResult = vka::CreateContext({
+  auto vulkanContextResult = vka::Context::Create({
     .applicationName = "Triangle",
     .applicationVersion = vk::makeVersion(1, 0, 0),
     .engineName = "No Engine",
@@ -435,7 +435,7 @@ vka::Pipeline& App::GetTrianglePipeline() {
   if (!trianglePipelines.contains(swapchainFormat.format)) {
     trianglePipelines.try_emplace(
       swapchainFormat.format,
-      std::move(*vka::CreatePipeline(
+      std::move(*vka::Pipeline::Create(
         vulkanContext,
         vka::GraphicsPipelineInfo{
           .shaderStageInfos = std::array{
