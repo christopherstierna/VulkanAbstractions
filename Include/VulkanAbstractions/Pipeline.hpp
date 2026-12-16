@@ -144,7 +144,7 @@ public:
   Pipeline& operator=(const Pipeline&) = delete;
 
   Pipeline(Pipeline&&) noexcept = default;
-  Pipeline& operator=(Pipeline&&) noexcept = default;
+  Pipeline& operator=(Pipeline&& otherPipeline) noexcept;
 
   vk::Device device{ nullptr };
   std::vector<vk::raii::DescriptorSetLayout> descriptorSetLayouts;

@@ -64,6 +64,26 @@ std::expected<std::vector<std::string>, std::string> GetRequiredExtensions() noe
 
 namespace vka {
 
+Context& Context::operator=(Context&& otherContext) noexcept {
+  if (this == &otherContext) {
+    return *this;
+  }
+
+  queue.clear();
+  device.clear();
+  physicalDevice.clear();
+  instance.clear();
+
+  context = std::move(otherContext.context);
+  instance = std::move(otherContext.instance);
+  physicalDevice = std::move(otherContext.physicalDevice);
+  queueFamilyIndex = otherContext.queueFamilyIndex;
+  device = std::move(otherContext.device);
+  queue = std::move(otherContext.queue);
+
+  return *this;
+}
+
 std::expected<Context, std::string> Context::Create(const ApplicationInfo& appInfo) noexcept {
   Context context;
 

@@ -178,6 +178,27 @@ std::expected<void, std::string> AllocateDescriptorSets(
 
 namespace vka {
 
+Pipeline& Pipeline::operator=(Pipeline&& otherPipeline) noexcept {
+  if (this == &otherPipeline) {
+    return *this;
+  }
+
+  descriptorSets.clear();
+  descriptorPool.clear();
+  pipeline.clear();
+  layout.clear();
+
+  device = otherPipeline.device;
+  descriptorSetLayouts = std::move(otherPipeline.descriptorSetLayouts);
+  descriptorSetOffsets = std::move(otherPipeline.descriptorSetOffsets);
+  layout = std::move(otherPipeline.layout);
+  pipeline = std::move(otherPipeline.pipeline);
+  descriptorPool = std::move(otherPipeline.descriptorPool);
+  descriptorSets = std::move(otherPipeline.descriptorSets);
+
+  return *this;
+}
+
 std::expected<Pipeline, std::string> Pipeline::Create(
   Context& vulkanContext,
   const GraphicsPipelineInfo& graphicsPipelineInfo,
@@ -471,7 +492,7 @@ void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descripto
 
 bool Pipeline::IsValid() const noexcept {
   return layout != nullptr &&
-       pipeline != nullptr;
+         pipeline != nullptr;
 }
 
 }

@@ -28,7 +28,7 @@ public:
   Context& operator=(const Context&) = delete;
 
   Context(Context&&) noexcept = default;
-  Context& operator=(Context&&) noexcept = default;
+  Context& operator=(Context&& otherContext) noexcept;
 
   vk::raii::Context context;
   vk::raii::Instance instance{ nullptr };

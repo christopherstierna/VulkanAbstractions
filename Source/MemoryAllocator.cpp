@@ -32,6 +32,7 @@ MemoryAllocator& MemoryAllocator::operator=(MemoryAllocator&& otherAllocator) no
 
   allocator = otherAllocator.allocator;
   otherAllocator.allocator = nullptr;
+
   return *this;
 }
 

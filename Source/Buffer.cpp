@@ -43,6 +43,10 @@ Buffer::Buffer(Buffer&& otherBuffer) noexcept
 }
 
 Buffer& Buffer::operator=(Buffer&& otherBuffer) noexcept {
+  if (this == &otherBuffer) {
+    return *this;
+  }
+
   if (buffer != nullptr) {
     vmaDestroyBuffer(allocator, buffer, allocation);
   }

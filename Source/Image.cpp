@@ -43,6 +43,10 @@ Image::Image(Image&& otherImage) noexcept
 }
 
 Image& Image::operator=(Image&& otherImage) noexcept {
+  if (this == &otherImage) {
+    return *this;
+  }
+
   if (image != nullptr) {
     vmaDestroyImage(allocator, image, allocation);
   }
