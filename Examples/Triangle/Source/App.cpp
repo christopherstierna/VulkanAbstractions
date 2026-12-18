@@ -5,35 +5,11 @@
 
 #include "App.hpp"
 
-App::App() {
-  if (!SDL_Init(SDL_INIT_VIDEO)) {
-    throw std::runtime_error{ std::format("Failed to initialize SDL3: {}", SDL_GetError()) };
-  }
-
-  window = SDL_CreateWindow(
-    "Triangle",
-    1000,
-    1000,
-    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_VULKAN
-  );
-
-  if (!window) {
-    throw std::runtime_error{ std::format("Failed to create window: {}", SDL_GetError()) };
-  }
-
-  auto vulkanContextResult = vka::Context::Create({
-    .applicationName = "Triangle",
-    .applicationVersion = vk::makeVersion(1, 0, 0),
-    .engineName = "No Engine",
-    .engineVersion = vk::makeVersion(1, 0, 0),
-  });
-
-  if (!vulkanContextResult) {
-    throw std::runtime_error{ vulkanContextResult.error() };
-  }
-
-  vulkanContext = std::move(vulkanContextResult.value());
-
+App::App()
+  :
+  window{ "Window", 1000, 1000 },
+  vulkanContext{ {} }
+{
   CreateCommandsBuffers();
   CreateSynchronizationResources();
   CreateSwapchainSurface();
@@ -43,9 +19,6 @@ App::~App() noexcept {
   if (vulkanContext.device != nullptr) {
     vulkanContext.device.waitIdle();
   }
-
-  SDL_DestroyWindow(window);
-  SDL_Quit();
 }
 
 void App::Run() {
@@ -67,15 +40,17 @@ void App::Run() {
       }
     }
 
-    SDL_WindowFlags windowFlags = SDL_GetWindowFlags(window);
-
-    if ((SDL_WINDOW_MINIMIZED & windowFlags) == SDL_WINDOW_MINIMIZED) {
+    if (window.GetState() == WindowState::Minimized) {
       continue;
     }
 
     if (swapchainIsDirty) {
       vulkanContext.device.waitIdle();
       CreateSwapchain();
+
+      frameIndex = 0;
+      swapchainImageIndex = 0;
+      swapchainIsDirty = false;
     }
 
     Render();
@@ -88,17 +63,7 @@ void App::CreateCommandsBuffers() {
     .queueFamilyIndex = vulkanContext.queueFamilyIndex
   };
 
-  auto commandPoolResult = vulkanContext.device.createCommandPool(commandPoolInfo);
-  if (!commandPoolResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to create command pool: {}",
-        vk::to_string(commandPoolResult.result)
-      )
-    };
-  }
-
-  commandPool = std::move(commandPoolResult.value);
+  commandPool =  vk::raii::CommandPool{ vulkanContext.device, commandPoolInfo };
 
   const vk::CommandBufferAllocateInfo commandBufferAllocateInfo{
     .commandPool = commandPool,
@@ -106,65 +71,40 @@ void App::CreateCommandsBuffers() {
     .commandBufferCount = MaxFramesInFlightLimit,
   };
 
-  auto commandBufferAllocateResult = vulkanContext.device.allocateCommandBuffers(commandBufferAllocateInfo);
-  if (!commandBufferAllocateResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to create allocate command buffers: {}",
-        vk::to_string(commandBufferAllocateResult.result)
-      )
-    };
-  }
-
-  commandBuffers = std::move(commandBufferAllocateResult.value);
+  commandBuffers = vulkanContext.device.allocateCommandBuffers(commandBufferAllocateInfo);
 }
 
 void App::CreateSynchronizationResources() {
   for (std::size_t i = 0; i < MaxFramesInFlightLimit + 1; ++i) {
-    auto semaphoreResult = vulkanContext.device.createSemaphore(vk::SemaphoreCreateInfo{});
-    if (!semaphoreResult.has_value()) {
-      throw std::runtime_error{
-        std::format(
-          "Failed to create render finished semaphore: {}",
-          vk::to_string(semaphoreResult.result)
-        )
-      };
-    }
-
-    semaphoresRenderFinished.emplace_back(std::move(semaphoreResult.value));
+    semaphoresRenderFinished.emplace_back(
+      vk::raii::Semaphore{
+        vulkanContext.device,
+        vk::SemaphoreCreateInfo{}
+      }
+    );
   }
 
   for (std::size_t i = 0; i < MaxFramesInFlightLimit; ++i) {
-    auto semaphoreResult = vulkanContext.device.createSemaphore(vk::SemaphoreCreateInfo{});
-    if (!semaphoreResult.has_value()) {
-      throw std::runtime_error{
-        std::format(
-          "Failed to create image available semaphore: {}",
-          vk::to_string(semaphoreResult.result)
-        )
-      };
-    }
+    semaphoresImageAvailable.emplace_back(
+      vk::raii::Semaphore{
+        vulkanContext.device,
+        vk::SemaphoreCreateInfo{}
+      }
+    );
 
-    semaphoresImageAvailable.emplace_back(std::move(semaphoreResult.value));
-
-    auto fenceResult = vulkanContext.device.createFence(vk::FenceCreateInfo{ .flags = vk::FenceCreateFlagBits::eSignaled });
-    if (!fenceResult.has_value()) {
-      throw std::runtime_error{
-        std::format(
-          "Failed to create frame in flight fence: {}",
-          vk::to_string(fenceResult.result)
-        )
-      };
-    }
-
-    fencesFrameInFlight.emplace_back(std::move(fenceResult.value));
+    fencesFrameInFlight.emplace_back(
+      vk::raii::Fence{
+        vulkanContext.device,
+        vk::FenceCreateInfo{ .flags = vk::FenceCreateFlagBits::eSignaled }
+      }
+    );
   }
 }
 
 void App::CreateSwapchainSurface() {
   VkSurfaceKHR rawSurface;
 
-  if (!SDL_Vulkan_CreateSurface(window, *vulkanContext.instance, nullptr, &rawSurface)) {
+  if (!SDL_Vulkan_CreateSurface(window.handle, *vulkanContext.instance, nullptr, &rawSurface)) {
     throw std::runtime_error{ std::format("Failed to create window surface: {}", SDL_GetError()) };
   }
 
@@ -179,7 +119,7 @@ void App::CreateSwapchain() {
   maxFramesInFlight = swapchainImageCount - 1;
 
   const vk::SurfaceCapabilitiesKHR surfaceCapabilities =
-    std::move(vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface).value);
+    vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface);
 
   const vk::SwapchainCreateInfoKHR swapchainInfo{
     .surface = swapchainSurface,
@@ -200,29 +140,8 @@ void App::CreateSwapchain() {
   swapchainImageViews.clear();
   swapchainImages.clear();
 
-  auto swapchainResult = vulkanContext.device.createSwapchainKHR(swapchainInfo);
-  if (!swapchainResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to create swapchain: {}",
-        vk::to_string(swapchainResult.result)
-      )
-    };
-  }
-
-  swapchain = std::move(swapchainResult.value);
-
-  auto swapchainImagesResult = swapchain.getImages();
-  if (!swapchainImagesResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to get swapchain images: {}",
-        vk::to_string(swapchainImagesResult.result)
-      )
-    };
-  }
-
-  swapchainImages = std::move(swapchainImagesResult.value);
+  swapchain = vk::raii::SwapchainKHR{ vulkanContext.device, swapchainInfo };
+  swapchainImages = swapchain.getImages();
 
   vk::ImageViewCreateInfo imageViewInfo{
     .viewType = vk::ImageViewType::e2D,
@@ -236,28 +155,18 @@ void App::CreateSwapchain() {
 
   for (const vk::Image& image : swapchainImages) {
     imageViewInfo.image = image;
-
-    auto imageViewResult = vulkanContext.device.createImageView(imageViewInfo);
-    if (!imageViewResult.has_value()) {
-      throw std::runtime_error{
-        std::format(
-          "Failed to create swapchain image view: {}",
-          vk::to_string(imageViewResult.result)
-        )
-      };
-    }
-
-    swapchainImageViews.emplace_back(std::move(imageViewResult.value));
+    swapchainImageViews.emplace_back(
+      vk::raii::ImageView{
+        vulkanContext.device,
+        imageViewInfo
+      }
+    );
   }
-
-  frameIndex = 0;
-  swapchainImageIndex = 0;
-  swapchainIsDirty = false;
 }
 
 vk::SurfaceFormatKHR App::SelectSwapchainSurfaceFormat() const {
   const std::vector availableFormats =
-    std::move(vulkanContext.physicalDevice.getSurfaceFormatsKHR(swapchainSurface).value);
+    vulkanContext.physicalDevice.getSurfaceFormatsKHR(swapchainSurface);
 
   if (availableFormats.size() == 0) {
     throw std::runtime_error{ "Failed to select a surface format" };
@@ -280,7 +189,7 @@ vk::PresentModeKHR App::SelectSwapchainPresentMode() const {
   constexpr vk::PresentModeKHR PreferredMode = vk::PresentModeKHR::eMailbox;
 
   const std::vector availableModes =
-    std::move(vulkanContext.physicalDevice.getSurfacePresentModesKHR(swapchainSurface).value);
+    vulkanContext.physicalDevice.getSurfacePresentModesKHR(swapchainSurface);
 
   const bool supportsPreferredMode = std::ranges::any_of(
     availableModes,
@@ -298,14 +207,13 @@ vk::PresentModeKHR App::SelectSwapchainPresentMode() const {
 
 vk::Extent2D App::SelectSwapchainExtent() const {
   const vk::SurfaceCapabilitiesKHR surfaceCapabilities =
-    std::move(vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface).value);
+    vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface);
 
   if (surfaceCapabilities.currentExtent.width != std::numeric_limits<std::uint32_t>::max()) {
     return surfaceCapabilities.currentExtent;
   }
 
-  int framebufferWidth, framebufferHeight;
-  SDL_GetWindowSizeInPixels(window, &framebufferWidth, &framebufferHeight);
+  const auto [framebufferWidth, framebufferHeight] = *window.GetFramebufferSize();
 
   return vk::Extent2D{
     .width = std::clamp<std::uint32_t>(
@@ -330,7 +238,7 @@ std::uint32_t App::SelectSwapchainImageCount() const {
   }
 
   const vk::SurfaceCapabilitiesKHR surfaceCapabilities =
-    std::move(vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface).value);
+    vulkanContext.physicalDevice.getSurfaceCapabilitiesKHR(swapchainSurface);
 
   const std::uint32_t minimum = surfaceCapabilities.minImageCount;
   const std::uint32_t maximum = surfaceCapabilities.maxImageCount;
@@ -435,71 +343,69 @@ vka::Pipeline& App::GetTrianglePipeline() {
   if (!trianglePipelines.contains(swapchainFormat.format)) {
     trianglePipelines.try_emplace(
       swapchainFormat.format,
-      std::move(*vka::Pipeline::Create(
-        vulkanContext,
-        vka::GraphicsPipelineInfo{
-          .shaderStageInfos = std::array{
-            vka::ShaderStageInfo{
-              .stage = vk::ShaderStageFlagBits::eVertex,
-              .shaderPath = "Resource/Triangle.spv",
-              .entryPoint = "VertexMain",
-            },
-            vka::ShaderStageInfo{
-              .stage = vk::ShaderStageFlagBits::eFragment,
-              .shaderPath = "Resource/Triangle.spv",
-              .entryPoint = "FragmentMain",
-            },
+      vulkanContext,
+      vka::GraphicsPipelineInfo{
+        .shaderStageInfos = std::array{
+          vka::ShaderStageInfo{
+            .stage = vk::ShaderStageFlagBits::eVertex,
+            .shaderPath = "Resource/Triangle.spv",
+            .entryPoint = "VertexMain",
           },
-          .vertexInputStateInfo = vka::VertexInputStateInfo{},
-          .inputAssemblyInfo = vka::InputAssemblyInfo{
-            .topology = vk::PrimitiveTopology::eTriangleList,
+          vka::ShaderStageInfo{
+            .stage = vk::ShaderStageFlagBits::eFragment,
+            .shaderPath = "Resource/Triangle.spv",
+            .entryPoint = "FragmentMain",
           },
-          .viewportStateInfo = vka::ViewportStateInfo{
-            .viewports = std::array{ vk::Viewport{} },
-            .scissors = std::array{ vk::Rect2D{} },
-          },
-          .rasterizationStateInfo = vka::RasterizationStateInfo{
-            .depthClampEnable = vk::False,
-            .rasterizerDiscardEnable = vk::False,
-            .polygonMode = vk::PolygonMode::eFill,
-            .cullMode = vk::CullModeFlagBits::eNone,
-            .frontFace = vk::FrontFace::eClockwise,
-            .depthBiasEnable = vk::False,
-            .lineWidth = 1.0F,
-          },
-          .multisampleStateInfo = vka::MultisampleStateInfo{
-            .rasterizationSamples = vk::SampleCountFlagBits::e1,
-            .sampleShadingEnable = vk::False,
-          },
-          .depthStencilStateInfo = vka::DepthStencilStateInfo{
-            .depthTestEnable = vk::False,
-            .depthWriteEnable = vk::False,
-            .depthBoundsTestEnable = vk::False,
-            .stencilTestEnable = vk::False,
-          },
-          .colorBlendStateInfo = vka::ColorBlendStateInfo{
-            .logicOpEnable = vk::False,
-            .attachments = std::array{
-              vka::ColorBlendAttachmentState{
-                .blendEnable = vk::False,
-                .colorWriteMask = vk::ColorComponentFlagBits::eR |
-                                  vk::ColorComponentFlagBits::eG |
-                                  vk::ColorComponentFlagBits::eB |
-                                  vk::ColorComponentFlagBits::eA
-              },
-            },
-          },
-          .dynamicStates = std::array{
-            vk::DynamicState::eViewport,
-            vk::DynamicState::eScissor
-          },
-          .descriptorSets = {},
-          .pushConstantRanges = {},
         },
-        vka::RenderingInfo{
-          .colorAttachmentFormats = std::array{ swapchainFormat.format },
-        }
-      ))
+        .vertexInputStateInfo = vka::VertexInputStateInfo{},
+        .inputAssemblyInfo = vka::InputAssemblyInfo{
+          .topology = vk::PrimitiveTopology::eTriangleList,
+        },
+        .viewportStateInfo = vka::ViewportStateInfo{
+          .viewports = std::array{ vk::Viewport{} },
+          .scissors = std::array{ vk::Rect2D{} },
+        },
+        .rasterizationStateInfo = vka::RasterizationStateInfo{
+          .depthClampEnable = vk::False,
+          .rasterizerDiscardEnable = vk::False,
+          .polygonMode = vk::PolygonMode::eFill,
+          .cullMode = vk::CullModeFlagBits::eNone,
+          .frontFace = vk::FrontFace::eClockwise,
+          .depthBiasEnable = vk::False,
+          .lineWidth = 1.0F,
+        },
+        .multisampleStateInfo = vka::MultisampleStateInfo{
+          .rasterizationSamples = vk::SampleCountFlagBits::e1,
+          .sampleShadingEnable = vk::False,
+        },
+        .depthStencilStateInfo = vka::DepthStencilStateInfo{
+          .depthTestEnable = vk::False,
+          .depthWriteEnable = vk::False,
+          .depthBoundsTestEnable = vk::False,
+          .stencilTestEnable = vk::False,
+        },
+        .colorBlendStateInfo = vka::ColorBlendStateInfo{
+          .logicOpEnable = vk::False,
+          .attachments = std::array{
+            vka::ColorBlendAttachmentState{
+              .blendEnable = vk::False,
+              .colorWriteMask = vk::ColorComponentFlagBits::eR |
+              vk::ColorComponentFlagBits::eG |
+              vk::ColorComponentFlagBits::eB |
+              vk::ColorComponentFlagBits::eA
+            },
+          },
+        },
+        .dynamicStates = std::array{
+          vk::DynamicState::eViewport,
+          vk::DynamicState::eScissor
+        },
+        .descriptorSets = {},
+        .pushConstantRanges = {},
+      },
+      vka::RenderingInfo{
+        .colorAttachmentFormats = std::array{ swapchainFormat.format },
+      }
     );
   }
 

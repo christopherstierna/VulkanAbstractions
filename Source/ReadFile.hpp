@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <expected>
 
-inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const std::filesystem::path& path) noexcept {
+inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const std::filesystem::path& path) {
   std::error_code errorCode;
   const bool fileExists = std::filesystem::exists(path, errorCode);
 
@@ -55,7 +55,7 @@ inline std::expected<std::vector<std::byte>, std::string> ReadFileBinary(const s
   return buffer;
 }
 
-inline std::expected<std::vector<std::uint32_t>, std::string> ReadShaderFile(const std::filesystem::path& path) noexcept {
+inline std::expected<std::vector<std::uint32_t>, std::string> ReadShaderFile(const std::filesystem::path& path) {
   const auto readResult = ReadFileBinary(path);
 
   if (!readResult) {

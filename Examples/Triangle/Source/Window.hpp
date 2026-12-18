@@ -9,9 +9,16 @@
 
 #include <SDL3/SDL.h>
 
-struct Window {
+enum class WindowState {
+  Restored,
+  Minimized,
+  Maximized,
+};
 
-  Window(const unsigned int width, const unsigned int height, std::string_view title) {
+class Window {
+public:
+
+  Window(const std::string_view title, const unsigned int width, const unsigned int height) {
     handle = SDL_CreateWindow(
       title.data(),
       width,
@@ -44,24 +51,18 @@ struct Window {
     return std::pair{ width, height };
   }
 
-  enum class State {
-    Restored,
-    Minimized,
-    Maximized,
-  };
-
-  State GetState() const noexcept {
+  WindowState GetState() const noexcept {
     const SDL_WindowFlags flags = SDL_GetWindowFlags(handle);
 
     if (flags & SDL_WINDOW_MINIMIZED) {
-      return State::Minimized;
+      return WindowState::Minimized;
     }
 
     if (flags & SDL_WINDOW_MAXIMIZED) {
-      return State::Maximized;
+      return WindowState::Maximized;
     }
 
-    return State::Restored;
+    return WindowState::Restored;
   }
 
 };

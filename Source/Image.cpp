@@ -1,8 +1,5 @@
-#include <cstring>
-#include <cstddef>
-#include <format>
-
 #include "Image.hpp"
+#include "MappedMemory.hpp"
 
 namespace vka {
 
@@ -19,7 +16,13 @@ Image::Image(
   mappedData{ mappedData },
   allocator{ allocator },
   allocation{ allocation }
-{}
+{
+  if (allocator && allocation) {
+    VmaAllocationInfo info{};
+    vmaGetAllocationInfo(allocator, allocation, &info);
+    allocationSize = info.size;
+  }
+}
 
 Image::~Image() noexcept {
   if (image != nullptr) {
@@ -33,13 +36,15 @@ Image::Image(Image&& otherImage) noexcept
   extent{ otherImage.extent },
   mappedData{ otherImage.mappedData },
   allocator{ otherImage.allocator },
-  allocation{ otherImage.allocation }
+  allocation{ otherImage.allocation },
+  allocationSize{ otherImage.allocationSize }
 {
   otherImage.image = nullptr;
   otherImage.extent = vk::Extent3D{ .width = 0, .height = 0, .depth = 0 };
   otherImage.mappedData = nullptr;
   otherImage.allocator = nullptr;
   otherImage.allocation = nullptr;
+  otherImage.allocationSize = 0;
 }
 
 Image& Image::operator=(Image&& otherImage) noexcept {
@@ -56,12 +61,14 @@ Image& Image::operator=(Image&& otherImage) noexcept {
   mappedData = otherImage.mappedData;
   allocator = otherImage.allocator;
   allocation = otherImage.allocation;
+  allocationSize = otherImage.allocationSize;
 
   otherImage.image = nullptr;
   otherImage.extent = vk::Extent3D{ .width = 0, .height = 0, .depth = 0 };
   otherImage.mappedData = nullptr;
   otherImage.allocator = nullptr;
   otherImage.allocation = nullptr;
+  otherImage.allocationSize = 0;
 
   return *this;
 }
@@ -76,6 +83,7 @@ Image& Image::operator=(std::nullptr_t) noexcept {
   mappedData = nullptr;
   allocator = nullptr;
   allocation = nullptr;
+  allocationSize = 0;
 
   return *this;
 }
@@ -84,52 +92,20 @@ bool Image::operator==(std::nullptr_t) const noexcept {
   return image == nullptr;
 }
 
-std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
-  if (mappedData == nullptr) {
-    return std::unexpected{ "Failed to write to image because mapped data is nullptr" };
-  }
+std::expected<void, std::string> Image::Write(const MemoryWriteConfiguration& writeConfiguration) {
+  return WriteMappedMemory(*this, allocationSize, writeConfiguration);
+}
 
-  std::memcpy(
-    static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
-    static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
-    writeConfiguration.size
+std::expected<void, std::string> Image::Flush(vk::DeviceSize offset, vk::DeviceSize length) const {
+  return SyncMappedMemory(
+    CacheOperation::Flush, allocator, allocation, mappedData, offset, length, allocationSize
   );
+}
 
-  VkResult flushResult = VK_SUCCESS;
-
-  switch (writeConfiguration.flushConfiguration) {
-  case MemoryFlushConfiguration::FlushWhole:
-    flushResult = vmaFlushAllocation(
-      allocator,
-      allocation,
-      0,
-      vk::WholeSize
-    );
-    break;
-
-  case MemoryFlushConfiguration::FlushSpecifiedRange:
-    flushResult = vmaFlushAllocation(
-      allocator,
-      allocation,
-      writeConfiguration.flushOffset,
-      writeConfiguration.flushSize
-    );
-    break;
-
-  default:
-    break;
-  }
-
-  if (flushResult != VK_SUCCESS) {
-    return std::unexpected{
-      std::format(
-        "Failed to flush image memory write: {}",
-        vk::to_string(static_cast<vk::Result>(flushResult)
-      ))
-    };
-  }
-
-  return {};
+std::expected<void, std::string> Image::Invalidate(const vk::DeviceSize offset, const vk::DeviceSize length) const {
+  return SyncMappedMemory(
+    CacheOperation::Invalidate, allocator, allocation, mappedData, offset, length, allocationSize
+  );
 }
 
 bool Image::IsValid() const noexcept {

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <expected>
 #include <string>
 
 #include <vulkan/vulkan_raii.hpp>
@@ -21,14 +20,16 @@ struct ApplicationInfo {
 class Context {
 public:
 
-  Context() = default;
-  ~Context() noexcept = default;
+  Context() = delete;
+  ~Context() = default;
 
   Context(const Context&) = delete;
   Context& operator=(const Context&) = delete;
 
-  Context(Context&&) noexcept = default;
-  Context& operator=(Context&& otherContext) noexcept;
+  Context(Context&&) noexcept = delete;
+  Context& operator=(Context&&) noexcept = delete;
+
+  explicit Context(const ApplicationInfo& appInfo);
 
   vk::raii::Context context;
   vk::raii::Instance instance{ nullptr };
@@ -37,16 +38,12 @@ public:
   vk::raii::Device device{ nullptr };
   vk::raii::Queue queue{ nullptr };
 
-  static std::expected<Context, std::string> Create(const ApplicationInfo& appInfo) noexcept;
-  std::expected<void, std::string> RecreateDeviceAndQueue() noexcept;
-  bool IsValid() const noexcept;
-
 private:
 
-  std::expected<void, std::string> CreateInstance(const ApplicationInfo& appInfo) noexcept;
-  std::expected<void, std::string> SelectPhysicalDevice() noexcept;
-  std::expected<void, std::string> SelectQueueFamilyIndex() noexcept;
-  std::expected<void, std::string> CreateDeviceAndQueue() noexcept;
+  void CreateInstance(const ApplicationInfo& appInfo);
+  void SelectPhysicalDevice();
+  void SelectQueueFamilyIndex();
+  void CreateDeviceAndQueue();
 
 };
 

@@ -1,225 +1,27 @@
 #include <unordered_map>
+#include <stdexcept>
 
 #include "Pipeline.hpp"
 #include "Context.hpp"
 #include "ReadFile.hpp"
 
-namespace {
-
-struct PipelineLayoutResult {
-  std::vector<vk::DescriptorSetLayout> descriptorSetLayoutHandles;
-  std::unordered_map<vk::DescriptorType, std::size_t> descriptorTypeCounts;
-};
-
-std::expected<vk::raii::ShaderModule, std::string> CreateShaderModule(
-  vka::Context& vulkanContext,
-  const std::filesystem::path& shaderPath
-) noexcept
-{
-  const auto readResult = ReadShaderFile(shaderPath);
-
-  if (!readResult) {
-    return std::unexpected{
-      std::format(
-        "Failed to create shader module for shader \"{}\" because: {}",
-        shaderPath.string(),
-        readResult.error()
-      )
-    };
-  }
-
-  const auto& shaderCode = readResult.value();
-
-  vk::ShaderModuleCreateInfo shaderModuleInfo{
-    .codeSize = shaderCode.size() * sizeof(shaderCode.front()),
-    .pCode = shaderCode.data(),
-  };
-
-  auto shaderModuleResult = vulkanContext.device.createShaderModule(shaderModuleInfo);
-  if (!shaderModuleResult.has_value()) {
-    return std::unexpected{ std::format("Failed to create shader module: {}", vk::to_string(shaderModuleResult.result)) };
-  }
-
-  return std::move(shaderModuleResult.value);
-}
-
-std::expected<PipelineLayoutResult, std::string> CreatePipelineLayout(
-  vka::Context& vulkanContext,
-  vka::Pipeline& pipeline,
-  const std::span<const vka::DescriptorSet> descriptorSets,
-  const std::span<const vk::PushConstantRange> pushConstantRanges
-) noexcept
-{
-  using namespace vka;
-
-  PipelineLayoutResult result;
-
-  pipeline.descriptorSetOffsets.emplace_back(0);
-
-  for (const DescriptorSet& descriptorSet : descriptorSets) {
-    for (const vk::DescriptorSetLayoutBinding& binding : descriptorSet.bindings) {
-
-      const std::uint32_t count = binding.descriptorCount * descriptorSet.numInstances;
-      if (result.descriptorTypeCounts.contains(binding.descriptorType)) {
-        result.descriptorTypeCounts.at(binding.descriptorType) += count;
-      } else {
-        result.descriptorTypeCounts.try_emplace(binding.descriptorType, count);
-      }
-
-    }
-
-    for (unsigned int i = 0; i < descriptorSet.numInstances; ++i) {
-      auto descriptorSetLayoutResult = vulkanContext.device.createDescriptorSetLayout(
-        vk::DescriptorSetLayoutCreateInfo{
-         .bindingCount = static_cast<std::uint32_t>(descriptorSet.bindings.size()),
-         .pBindings = descriptorSet.bindings.data()
-       }
-      );
-
-      if (!descriptorSetLayoutResult.has_value()) {
-        return std::unexpected{
-          std::format(
-            "Failed to create descriptor set layout: {}",
-            vk::to_string(descriptorSetLayoutResult.result)
-          )
-        };
-      }
-
-      pipeline.descriptorSetLayouts.emplace_back(std::move(descriptorSetLayoutResult.value));
-      result.descriptorSetLayoutHandles.emplace_back(pipeline.descriptorSetLayouts.back());
-    }
-
-    pipeline.descriptorSetOffsets.emplace_back(pipeline.descriptorSetOffsets.back() + descriptorSet.numInstances);
-  }
-
-  auto pipelineLayoutResult = vulkanContext.device.createPipelineLayout(
-    vk::PipelineLayoutCreateInfo{
-      .setLayoutCount = static_cast<std::uint32_t>(result.descriptorSetLayoutHandles.size()),
-      .pSetLayouts = result.descriptorSetLayoutHandles.data(),
-      .pushConstantRangeCount = static_cast<std::uint32_t>(pushConstantRanges.size()),
-      .pPushConstantRanges = pushConstantRanges.data()
-    }
-  );
-
-  if (!pipelineLayoutResult.has_value()) {
-    return std::unexpected{
-      std::format(
-        "Failed to create pipeline layout: {}",
-        vk::to_string(pipelineLayoutResult.result)
-      )
-    };
-  }
-
-  pipeline.layout = std::move(pipelineLayoutResult.value);
-
-  return result;
-}
-
-std::expected<void, std::string> AllocateDescriptorSets(
-  vka::Context& vulkanContext,
-  vka::Pipeline& pipeline,
-  const std::span<const vk::DescriptorSetLayout> descriptorSetLayoutHandles,
-  const std::unordered_map<vk::DescriptorType, std::size_t>& descriptorTypeCounts
-) noexcept {
-  using namespace vka;
-
-  if (descriptorSetLayoutHandles.size() == 0 || descriptorTypeCounts.size() == 0) {
-    return {};
-  }
-
-  std::vector<vk::DescriptorPoolSize> descriptorPoolSizes;
-  for (const auto& [type, count] : descriptorTypeCounts) {
-    descriptorPoolSizes.emplace_back(type, count);
-  }
-
-  auto descriptorPoolResult = vulkanContext.device.createDescriptorPool(
-    vk::DescriptorPoolCreateInfo{
-      .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-      .maxSets = static_cast<std::uint32_t>(descriptorSetLayoutHandles.size()),
-      .poolSizeCount = static_cast<std::uint32_t>(descriptorPoolSizes.size()),
-      .pPoolSizes = descriptorPoolSizes.data(),
-    }
-  );
-
-  if (!descriptorPoolResult.has_value()) {
-    return std::unexpected{
-      std::format(
-        "Failed to create descriptor pool: {}",
-        vk::to_string(descriptorPoolResult.result)
-      )
-    };
-  }
-
-  pipeline.descriptorPool = std::move(descriptorPoolResult.value);
-
-  const vk::DescriptorSetAllocateInfo descriptorSetAllocateInfo{
-    .descriptorPool = pipeline.descriptorPool,
-    .descriptorSetCount = static_cast<std::uint32_t>(descriptorSetLayoutHandles.size()),
-    .pSetLayouts = descriptorSetLayoutHandles.data(),
-  };
-
-  auto descriptorSetAllocationResult = vulkanContext.device.allocateDescriptorSets(descriptorSetAllocateInfo);
-
-  if (!descriptorSetAllocationResult.has_value()) {
-    return std::unexpected{
-      std::format(
-        "Failed to allocate descriptor sets: {}",
-        vk::to_string(descriptorSetAllocationResult.result)
-      )
-    };
-  }
-
-  pipeline.descriptorSets = std::move(descriptorSetAllocationResult.value);
-
-  return {};
-}
-
-}
-
 namespace vka {
 
-Pipeline& Pipeline::operator=(Pipeline&& otherPipeline) noexcept {
-  if (this == &otherPipeline) {
-    return *this;
-  }
-
-  descriptorSets.clear();
-  descriptorPool.clear();
-  pipeline.clear();
-  layout.clear();
-
-  device = otherPipeline.device;
-  descriptorSetLayouts = std::move(otherPipeline.descriptorSetLayouts);
-  descriptorSetOffsets = std::move(otherPipeline.descriptorSetOffsets);
-  layout = std::move(otherPipeline.layout);
-  pipeline = std::move(otherPipeline.pipeline);
-  descriptorPool = std::move(otherPipeline.descriptorPool);
-  descriptorSets = std::move(otherPipeline.descriptorSets);
-
-  return *this;
-}
-
-std::expected<Pipeline, std::string> Pipeline::Create(
+Pipeline::Pipeline(
   Context& vulkanContext,
   const GraphicsPipelineInfo& graphicsPipelineInfo,
   const RenderingInfo& renderingInfo
-) noexcept
+)
+  :
+  device{ vulkanContext.device }
 {
-  Pipeline pipeline;
-  pipeline.device = vulkanContext.device;
-
   std::vector<vk::raii::ShaderModule> shaderModules;
   std::vector<vk::SpecializationInfo> specializationInfos;
   std::vector<vk::PipelineShaderStageCreateInfo> shaderStageInfos;
   specializationInfos.reserve(graphicsPipelineInfo.shaderStageInfos.size());
 
   for (const ShaderStageInfo& shaderStageInfo : graphicsPipelineInfo.shaderStageInfos) {
-    auto shaderModuleResult = CreateShaderModule(vulkanContext, shaderStageInfo.shaderPath);
-    if (!shaderModuleResult) {
-      return std::unexpected{ shaderModuleResult.error() };
-    }
-
-    shaderModules.emplace_back(std::move(shaderModuleResult.value()));
+    shaderModules.emplace_back(CreateShaderModule(shaderStageInfo.shaderPath));
 
     specializationInfos.emplace_back(vk::SpecializationInfo{
       .mapEntryCount = static_cast<std::uint32_t>(shaderStageInfo.specializationInfo.entries.size()),
@@ -316,18 +118,12 @@ std::expected<Pipeline, std::string> Pipeline::Create(
     .pDynamicStates = graphicsPipelineInfo.dynamicStates.data(),
   };
 
-  const auto pipelineLayoutResult = CreatePipelineLayout(
-    vulkanContext,
-    pipeline,
+  CreatePipelineLayout(
     graphicsPipelineInfo.descriptorSets,
     graphicsPipelineInfo.pushConstantRanges
   );
 
-  if (!pipelineLayoutResult) {
-    return std::unexpected{ pipelineLayoutResult.error() };
-  }
-
-  vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain{
+  vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineInfo{
     {
       .flags =  {},
       .stageCount = static_cast<std::uint32_t>(shaderStageInfos.size()),
@@ -340,7 +136,7 @@ std::expected<Pipeline, std::string> Pipeline::Create(
       .pDepthStencilState = &depthStencilStateInfo,
       .pColorBlendState = &colorBlendStateInfo,
       .pDynamicState = &dynamicStateInfo,
-      .layout = pipeline.layout,
+      .layout = layout,
       .renderPass = nullptr,
     },
     {
@@ -352,50 +148,21 @@ std::expected<Pipeline, std::string> Pipeline::Create(
     }
   };
 
-  auto pipelineResult = vulkanContext.device.createGraphicsPipeline(
-    nullptr,
-    pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>()
+  pipeline = vk::raii::Pipeline{ device, nullptr, pipelineInfo.get<vk::GraphicsPipelineCreateInfo>() };
+
+  AllocateDescriptorSets(
+    graphicsPipelineInfo.descriptorSets
   );
-
-  if (!pipelineResult.has_value()) {
-    return std::unexpected{
-      std::format(
-        "Failed to create graphics pipeline: {}",
-        vk::to_string(pipelineResult.result)
-      )
-    };
-  }
-
-  pipeline.pipeline = std::move(pipelineResult.value);
-
-  const auto descriptorSetAllocationResult = AllocateDescriptorSets(
-    vulkanContext,
-    pipeline,
-    pipelineLayoutResult.value().descriptorSetLayoutHandles,
-    pipelineLayoutResult.value().descriptorTypeCounts
-  );
-
-  if (!descriptorSetAllocationResult) {
-    return std::unexpected{ descriptorSetAllocationResult.error() };
-  }
-
-  return pipeline;
 }
 
-std::expected<Pipeline, std::string> Pipeline::Create(
+Pipeline::Pipeline(
   Context& vulkanContext,
   const ComputePipelineInfo& computePipelineInfo
-) noexcept
+)
+  :
+  device{ vulkanContext.device }
 {
-  Pipeline pipeline;
-  pipeline.device = vulkanContext.device;
-
-  auto shaderModuleResult = CreateShaderModule(vulkanContext, computePipelineInfo.shaderStageInfo.shaderPath);
-  if (!shaderModuleResult) {
-    return std::unexpected{ shaderModuleResult.error() };
-  }
-
-  vk::raii::ShaderModule shaderModule = std::move(shaderModuleResult.value());
+  vk::raii::ShaderModule shaderModule = CreateShaderModule(computePipelineInfo.shaderStageInfo.shaderPath);
 
   const vk::SpecializationInfo specializationInfo{
     .mapEntryCount = static_cast<std::uint32_t>(computePipelineInfo.shaderStageInfo.specializationInfo.entries.size()),
@@ -411,51 +178,35 @@ std::expected<Pipeline, std::string> Pipeline::Create(
     .pSpecializationInfo = &specializationInfo,
   };
 
-  const auto pipelineLayoutResult = CreatePipelineLayout(
-    vulkanContext,
-    pipeline,
+  CreatePipelineLayout(
     computePipelineInfo.descriptorSets,
     computePipelineInfo.pushConstantRanges
   );
 
-  if (!pipelineLayoutResult.has_value()) {
-    return std::unexpected{ pipelineLayoutResult.error() };
-  }
-
-  auto pipelineResult = vulkanContext.device.createComputePipeline(
-     nullptr,
-     vk::ComputePipelineCreateInfo{
+  pipeline = vk::raii::Pipeline{
+    device,
+    nullptr,
+    vk::ComputePipelineCreateInfo{
       .flags = {},
       .stage = shaderStageInfo,
-      .layout = pipeline.layout
+      .layout = layout
     }
+  };
+
+  AllocateDescriptorSets(
+    computePipelineInfo.descriptorSets
   );
-
-  if (!pipelineResult.has_value()) {
-    return std::unexpected{ std::format("Failed to create compute pipeline: {}", vk::to_string(pipelineResult.result)) };
-  }
-
-  pipeline.pipeline = std::move(pipelineResult.value);
-
-  const auto descriptorSetAllocationResult = AllocateDescriptorSets(
-    vulkanContext,
-    pipeline,
-    pipelineLayoutResult.value().descriptorSetLayoutHandles,
-    pipelineLayoutResult.value().descriptorTypeCounts
-  );
-
-  if (!descriptorSetAllocationResult) {
-    return std::unexpected{ descriptorSetAllocationResult.error() };
-  }
-
-  return pipeline;
 }
 
-vk::DescriptorSet Pipeline::GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex) noexcept {
+vk::DescriptorSet Pipeline::GetDescriptorSet(const std::size_t setIndex, const std::size_t instanceIndex) const {
   return descriptorSets[descriptorSetOffsets[setIndex] + instanceIndex];
 }
 
-void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descriptorWrites) noexcept {
+void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descriptorWrites) {
+  if (descriptorWrites.empty()) {
+    return;
+  }
+
   std::vector<vk::WriteDescriptorSet> writes;
 
   for (const auto& descriptorWrite : descriptorWrites) {
@@ -490,9 +241,113 @@ void Pipeline::WriteDescriptors(const std::span<const DescriptorWrite> descripto
   device.updateDescriptorSets(writes, {});
 }
 
-bool Pipeline::IsValid() const noexcept {
-  return layout != nullptr &&
-         pipeline != nullptr;
+vk::raii::ShaderModule Pipeline::CreateShaderModule(const std::filesystem::path& shaderPath) const {
+  const auto readResult = ReadShaderFile(shaderPath);
+
+  if (!readResult) {
+    throw std::runtime_error{
+      std::format(
+        "Failed to create shader module for shader \"{}\" because: {}",
+        shaderPath.string(),
+        readResult.error()
+      )
+    };
+  }
+
+  const auto& shaderCode = readResult.value();
+
+  const vk::ShaderModuleCreateInfo shaderModuleInfo{
+    .codeSize = shaderCode.size() * sizeof(shaderCode.front()),
+    .pCode = shaderCode.data(),
+  };
+
+  return vk::raii::ShaderModule{ device, shaderModuleInfo };
+}
+
+void Pipeline::CreatePipelineLayout(
+  const std::span<const DescriptorSet> descriptorSets_,
+  const std::span<const vk::PushConstantRange> pushConstantRanges
+)
+{
+  descriptorSetOffsets.clear();
+  descriptorSetOffsets.emplace_back(0);
+
+  std::vector<vk::DescriptorSetLayout> descriptorSetLayoutHandles;
+  for (const DescriptorSet& descriptorSet : descriptorSets_) {
+    descriptorSetLayouts.emplace_back(vk::raii::DescriptorSetLayout{
+      device,
+      vk::DescriptorSetLayoutCreateInfo{
+        .bindingCount = static_cast<std::uint32_t>(descriptorSet.bindings.size()),
+        .pBindings = descriptorSet.bindings.data()
+      }
+    });
+
+    descriptorSetLayoutHandles.emplace_back(descriptorSetLayouts.back());
+    descriptorSetOffsets.emplace_back(descriptorSet.numInstances + descriptorSetOffsets.back());
+  }
+
+  layout = vk::raii::PipelineLayout{
+    device,
+    vk::PipelineLayoutCreateInfo{
+      .setLayoutCount = static_cast<std::uint32_t>(descriptorSetLayoutHandles.size()),
+      .pSetLayouts = descriptorSetLayoutHandles.data(),
+      .pushConstantRangeCount = static_cast<std::uint32_t>(pushConstantRanges.size()),
+      .pPushConstantRanges = pushConstantRanges.data()
+    }
+  };
+}
+
+void Pipeline::AllocateDescriptorSets(const std::span<const DescriptorSet> descriptorSets_) {
+  if (descriptorSets_.empty()) {
+    return;
+  }
+
+  std::unordered_map<vk::DescriptorType, std::size_t> descriptorTypeCounts;
+  std::size_t numSets = 0;
+
+  for (const auto& [numInstances, bindings] : descriptorSets_) {
+    numSets += numInstances;
+    for (const auto& binding : bindings) {
+      if (!descriptorTypeCounts.contains(binding.descriptorType)) {
+        descriptorTypeCounts.try_emplace(binding.descriptorType, 0);
+      }
+      descriptorTypeCounts.at(binding.descriptorType) += binding.descriptorCount * numInstances;
+    }
+  }
+
+  if (descriptorTypeCounts.size() == 0) {
+    return;
+  }
+
+  std::vector<vk::DescriptorPoolSize> descriptorPoolSizes;
+  for (const auto& [type, count] : descriptorTypeCounts) {
+    descriptorPoolSizes.emplace_back(type, count);
+  }
+
+  descriptorPool = device.createDescriptorPool(
+    vk::DescriptorPoolCreateInfo{
+      .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+      .maxSets = static_cast<std::uint32_t>(numSets),
+      .poolSizeCount = static_cast<std::uint32_t>(descriptorPoolSizes.size()),
+      .pPoolSizes = descriptorPoolSizes.data(),
+    }
+  );
+
+  std::vector<vk::DescriptorSetLayout> setLayoutHandles;
+  for (std::size_t i = 0; i < descriptorSets_.size(); ++i) {
+    const auto& descriptorSet = descriptorSets_[i];
+    for (std::size_t j = 0; j < descriptorSet.numInstances; ++j) {
+      setLayoutHandles.emplace_back(descriptorSetLayouts[i]);
+    }
+  }
+
+  const vk::DescriptorSetAllocateInfo descriptorSetAllocateInfo{
+    .descriptorPool = descriptorPool,
+    .descriptorSetCount = static_cast<std::uint32_t>(setLayoutHandles.size()),
+    .pSetLayouts = setLayoutHandles.data(),
+  };
+
+  descriptorSets = device.allocateDescriptorSets(descriptorSetAllocateInfo);
 }
 
 }

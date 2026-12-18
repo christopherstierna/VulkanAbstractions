@@ -1,4 +1,5 @@
 #include <format>
+#include <stdexcept>
 
 #include "MemoryAllocator.hpp"
 #include "Config.hpp"
@@ -8,35 +9,7 @@
 
 namespace vka {
 
-MemoryAllocator::~MemoryAllocator() noexcept {
-  if (allocator != nullptr) {
-    vmaDestroyAllocator(allocator);
-  }
-}
-
-MemoryAllocator::MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept
-  :
-  allocator{ otherAllocator.allocator }
-{
-  otherAllocator.allocator = nullptr;
-}
-
-MemoryAllocator& MemoryAllocator::operator=(MemoryAllocator&& otherAllocator) noexcept {
-  if (this == &otherAllocator) {
-    return *this;
-  }
-
-  if (allocator != nullptr) {
-    vmaDestroyAllocator(allocator);
-  }
-
-  allocator = otherAllocator.allocator;
-  otherAllocator.allocator = nullptr;
-
-  return *this;
-}
-
-std::expected<MemoryAllocator, std::string> MemoryAllocator::Create(Context& vulkanContext) noexcept {
+MemoryAllocator::MemoryAllocator(Context& vulkanContext) {
   const VmaAllocatorCreateInfo allocatorCreateInfo{
     .flags = {},
     .physicalDevice = *vulkanContext.physicalDevice,
@@ -46,25 +19,23 @@ std::expected<MemoryAllocator, std::string> MemoryAllocator::Create(Context& vul
     .vulkanApiVersion = VulkanVersion,
   };
 
-  MemoryAllocator allocator;
-  const VkResult result = vmaCreateAllocator(&allocatorCreateInfo, &allocator.allocator);
+  const VkResult result = vmaCreateAllocator(&allocatorCreateInfo, &allocator);
 
   if (result != VK_SUCCESS) {
-    return std::unexpected{
+    throw std::runtime_error{
       std::format(
         "Failed to create VMA allocator: {}",
         vk::to_string(static_cast<vk::Result>(result))
       )
     };
   }
-
-  return allocator;
 }
 
-std::expected<Buffer, std::string> MemoryAllocator::AllocateBuffer(
-  const BufferAllocationInfo& bufferAllocationInfo
-) noexcept
-{
+MemoryAllocator::~MemoryAllocator() noexcept {
+  vmaDestroyAllocator(allocator);
+}
+
+std::expected<Buffer, std::string> MemoryAllocator::AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo) {
   const VkBufferCreateInfo bufferCreateInfo{
     .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
     .size = bufferAllocationInfo.size,
@@ -124,79 +95,72 @@ std::expected<Buffer, std::string> MemoryAllocator::AllocateBuffer(
   };
 }
 
-std::expected<Image, std::string> MemoryAllocator::AllocateImage(
-  const ImageAllocationInfo& imageAllocationInfo
-) noexcept
-{
-   const VkImageCreateInfo imageCreateInfo{
-     .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-     .imageType = static_cast<VkImageType>(imageAllocationInfo.imageType),
-     .format = static_cast<VkFormat>(imageAllocationInfo.format),
-     .extent = static_cast<VkExtent3D>(imageAllocationInfo.extent),
-     .mipLevels = imageAllocationInfo.mipLevels,
-     .arrayLayers = imageAllocationInfo.arrayLayers,
-     .samples = static_cast<VkSampleCountFlagBits>(imageAllocationInfo.sampleCount),
-     .tiling = static_cast<VkImageTiling>(imageAllocationInfo.tiling),
-     .usage = static_cast<VkImageUsageFlags>(imageAllocationInfo.usage),
-     .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-     .initialLayout = static_cast<VkImageLayout>(imageAllocationInfo.initialLayout)
-   };
+std::expected<Image, std::string> MemoryAllocator::AllocateImage(const ImageAllocationInfo& imageAllocationInfo) {
+  const VkImageCreateInfo imageCreateInfo{
+    .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+    .imageType = static_cast<VkImageType>(imageAllocationInfo.imageType),
+    .format = static_cast<VkFormat>(imageAllocationInfo.format),
+    .extent = static_cast<VkExtent3D>(imageAllocationInfo.extent),
+    .mipLevels = imageAllocationInfo.mipLevels,
+    .arrayLayers = imageAllocationInfo.arrayLayers,
+    .samples = static_cast<VkSampleCountFlagBits>(imageAllocationInfo.sampleCount),
+    .tiling = static_cast<VkImageTiling>(imageAllocationInfo.tiling),
+    .usage = static_cast<VkImageUsageFlags>(imageAllocationInfo.usage),
+    .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    .initialLayout = static_cast<VkImageLayout>(imageAllocationInfo.initialLayout)
+  };
 
-   VmaAllocationCreateInfo allocationCreateInfo{};
-   allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+  VmaAllocationCreateInfo allocationCreateInfo{};
+  allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
 
-   switch (imageAllocationInfo.memoryAccessMode) {
-   case MemoryAccessMode::HostSequentialWrite:
-     allocationCreateInfo.flags =
-       VMA_ALLOCATION_CREATE_MAPPED_BIT |
-       VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-     break;
+  switch (imageAllocationInfo.memoryAccessMode) {
+  case MemoryAccessMode::HostSequentialWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    break;
 
-   case MemoryAccessMode::HostRandomReadAndWrite:
-     allocationCreateInfo.flags =
-       VMA_ALLOCATION_CREATE_MAPPED_BIT |
-       VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
-     break;
+  case MemoryAccessMode::HostRandomReadAndWrite:
+    allocationCreateInfo.flags =
+      VMA_ALLOCATION_CREATE_MAPPED_BIT |
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+    break;
 
-   default:
-     allocationCreateInfo.flags = {};
-     break;
-   }
+  default:
+    allocationCreateInfo.flags = {};
+    break;
+  }
 
-   VkImage image;
-   VmaAllocation allocation;
-   VmaAllocationInfo allocationInfo;
-   allocationInfo.pMappedData = nullptr;
+  VkImage image;
+  VmaAllocation allocation;
+  VmaAllocationInfo allocationInfo;
+  allocationInfo.pMappedData = nullptr;
 
-   const VkResult result = vmaCreateImage(
-     allocator,
-     &imageCreateInfo,
-     &allocationCreateInfo,
-     &image,
-     &allocation,
-     &allocationInfo
-   );
+  const VkResult result = vmaCreateImage(
+    allocator,
+    &imageCreateInfo,
+    &allocationCreateInfo,
+    &image,
+    &allocation,
+    &allocationInfo
+  );
 
-   if (result != VK_SUCCESS) {
+  if (result != VK_SUCCESS) {
     return std::unexpected{
       std::format(
         "Failed to allocate image: {}",
         vk::to_string(static_cast<vk::Result>(result))
       )
     };
-   }
+  }
 
-   return Image{
-     image,
-     imageAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
-     imageAllocationInfo.extent,
-     allocator,
-     allocation,
-   };
-}
-
-bool MemoryAllocator::IsValid() const noexcept {
-  return allocator != nullptr;
+  return Image{
+    image,
+    imageAllocationInfo.memoryAccessMode == MemoryAccessMode::DeviceLocal ? nullptr : allocationInfo.pMappedData,
+    imageAllocationInfo.extent,
+    allocator,
+    allocation,
+  };
 }
 
 }

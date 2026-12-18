@@ -39,19 +39,19 @@ struct ImageAllocationInfo {
 class MemoryAllocator {
 public:
 
-  MemoryAllocator() = default;
+  MemoryAllocator() = delete;
   ~MemoryAllocator() noexcept;
 
   MemoryAllocator(const MemoryAllocator&) = delete;
   MemoryAllocator& operator=(const MemoryAllocator&) = delete;
 
-  MemoryAllocator(MemoryAllocator&& otherAllocator) noexcept;
-  MemoryAllocator& operator=(MemoryAllocator&& otherAllocator) noexcept;
+  MemoryAllocator(MemoryAllocator&&) noexcept = delete;
+  MemoryAllocator& operator=(MemoryAllocator&&) noexcept = delete;
 
-  static std::expected<MemoryAllocator, std::string> Create(Context& vulkanContext) noexcept;
-  std::expected<Buffer, std::string> AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo) noexcept;
-  std::expected<Image, std::string> AllocateImage(const ImageAllocationInfo& imageAllocationInfo) noexcept;
-  bool IsValid() const noexcept;
+  explicit MemoryAllocator(Context& vulkanContext);
+
+  std::expected<Buffer, std::string> AllocateBuffer(const BufferAllocationInfo& bufferAllocationInfo);
+  std::expected<Image, std::string> AllocateImage(const ImageAllocationInfo& imageAllocationInfo);
 
 private:
 

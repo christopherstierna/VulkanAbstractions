@@ -1,11 +1,11 @@
 #pragma once
 
-#include <expected>
 #include <string>
 #include <span>
 #include <filesystem>
 #include <array>
 #include <variant>
+#include <vector>
 
 #include <vulkan/vulkan_raii.hpp>
 
@@ -16,7 +16,7 @@ class Context;
 struct SpecializationInfo {
   std::span<const vk::SpecializationMapEntry> entries;
   std::size_t dataSize;
-  void* data;
+  const void* data;
 };
 
 struct ShaderStageInfo {
@@ -137,16 +137,27 @@ struct DescriptorWrite {
 class Pipeline {
 public:
 
-  Pipeline() = default;
-  ~Pipeline() noexcept = default;
+  Pipeline() = delete;
+  ~Pipeline() = default;
 
   Pipeline(const Pipeline&) = delete;
   Pipeline& operator=(const Pipeline&) = delete;
 
-  Pipeline(Pipeline&&) noexcept = default;
-  Pipeline& operator=(Pipeline&& otherPipeline) noexcept;
+  Pipeline(Pipeline&&) noexcept = delete;
+  Pipeline& operator=(Pipeline&&) noexcept = delete;
 
-  vk::Device device{ nullptr };
+  Pipeline(
+    Context& vulkanContext,
+    const GraphicsPipelineInfo& graphicsPipelineInfo,
+    const RenderingInfo& renderingInfo
+  );
+
+  Pipeline(
+    Context& vulkanContext,
+    const ComputePipelineInfo& computePipelineInfo
+  );
+
+  vk::raii::Device& device;
   std::vector<vk::raii::DescriptorSetLayout> descriptorSetLayouts;
   std::vector<std::size_t> descriptorSetOffsets;
   vk::raii::PipelineLayout layout{ nullptr };
@@ -154,20 +165,21 @@ public:
   vk::raii::DescriptorPool descriptorPool{ nullptr };
   vk::raii::DescriptorSets descriptorSets{ nullptr };
 
-  static std::expected<Pipeline, std::string> Create(
-    Context& vulkanContext,
-    const GraphicsPipelineInfo& graphicsPipelineInfo,
-    const RenderingInfo& renderingInfo
-  ) noexcept;
+  vk::DescriptorSet GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex = 0) const;
+  void WriteDescriptors(std::span<const DescriptorWrite> descriptorWrites);
 
-  static std::expected<Pipeline, std::string> Create(
-    Context& vulkanContext,
-    const ComputePipelineInfo& computePipelineInfo
-  ) noexcept;
+private:
 
-  vk::DescriptorSet GetDescriptorSet(std::size_t setIndex, std::size_t instanceIndex = 0) noexcept;
-  void WriteDescriptors(std::span<const DescriptorWrite> descriptorWrites) noexcept;
-  bool IsValid() const noexcept;
+  vk::raii::ShaderModule CreateShaderModule(const std::filesystem::path& shaderPath) const;
+
+  void CreatePipelineLayout(
+    std::span<const DescriptorSet> descriptorSets_,
+    std::span<const vk::PushConstantRange> pushConstantRanges
+  );
+
+  void AllocateDescriptorSets(
+    std::span<const DescriptorSet> descriptorSets_
+  );
 
 };
 

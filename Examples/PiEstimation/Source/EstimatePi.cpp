@@ -24,25 +24,16 @@ float EstimatePi() {
   constexpr std::uint32_t numWorkers{ 10000 }; // 10 000
   constexpr std::uint32_t samplesPerWorker{ 1000000 }; // 1 000 000
 
-  auto vulkanContextResult = vka::Context::Create(vka::ApplicationInfo{
-    .applicationName = "Pi Estimation",
-    .applicationVersion = vk::makeVersion(1, 0, 0),
-    .engineName = "No Engine",
-    .engineVersion = vk::makeVersion(1, 0, 0),
-  });
+  vka::Context vulkanContext{
+    vka::ApplicationInfo{
+      .applicationName = "Pi Estimation",
+      .applicationVersion = vk::makeVersion(1, 0, 0),
+      .engineName = "No Engine",
+      .engineVersion = vk::makeVersion(1, 0, 0),
+    }
+  };
 
-  if (!vulkanContextResult) {
-    throw std::runtime_error{ vulkanContextResult.error() };
-  }
-
-  vka::Context vulkanContext{ std::move(vulkanContextResult.value()) };
-
-  auto memoryAllocatorResult = vka::MemoryAllocator::Create(vulkanContext);
-  if (!memoryAllocatorResult) {
-    throw std::runtime_error{ memoryAllocatorResult.error() };
-  }
-
-  vka::MemoryAllocator vulkanMemoryAllocator{ std::move(memoryAllocatorResult.value()) };
+  vka::MemoryAllocator vulkanMemoryAllocator{ vulkanContext };
 
   vka::Buffer workerPiBuffer = *vulkanMemoryAllocator.AllocateBuffer({
     .size = sizeof(float) * numWorkers,
@@ -56,7 +47,7 @@ float EstimatePi() {
     .memoryAccessMode = vka::MemoryAccessMode::HostRandomReadAndWrite,
   });
 
-  vka::Pipeline estimatePiPipeline = *vka::Pipeline::Create(
+  vka::Pipeline estimatePiPipeline = vka::Pipeline{
     vulkanContext,
     vka::ComputePipelineInfo{
       .shaderStageInfo = vka::ShaderStageInfo{
@@ -84,24 +75,14 @@ float EstimatePi() {
         },
       },
     }
-  );
+  };
 
   const vk::CommandPoolCreateInfo commandPoolInfo{
     .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
     .queueFamilyIndex = vulkanContext.queueFamilyIndex
   };
 
-  auto commandPoolResult = vulkanContext.device.createCommandPool(commandPoolInfo);
-  if (!commandPoolResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to create command pool: {}",
-        vk::to_string(commandPoolResult.result)
-      )
-    };
-  }
-
-  vk::raii::CommandPool commandPool = std::move(commandPoolResult.value);
+  auto commandPool =  vk::raii::CommandPool{ vulkanContext.device, commandPoolInfo };
 
   const vk::CommandBufferAllocateInfo commandBufferAllocateInfo{
     .commandPool = commandPool,
@@ -109,17 +90,9 @@ float EstimatePi() {
     .commandBufferCount = 1,
   };
 
-  auto commandBufferAllocateResult = vulkanContext.device.allocateCommandBuffers(commandBufferAllocateInfo);
-  if (!commandBufferAllocateResult.has_value()) {
-    throw std::runtime_error{
-      std::format(
-        "Failed to create allocate command buffers: {}",
-        vk::to_string(commandBufferAllocateResult.result)
-      )
-    };
-  }
-
-  vk::raii::CommandBuffer commandBuffer = std::move(commandBufferAllocateResult.value.front());
+  vk::raii::CommandBuffer commandBuffer = std::move(
+    vulkanContext.device.allocateCommandBuffers(commandBufferAllocateInfo).front()
+  );
 
   commandBuffer.reset();
   commandBuffer.begin({});

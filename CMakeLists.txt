@@ -24,6 +24,12 @@ set_target_properties(
     CXX_EXTENSIONS OFF
 )
 
+target_compile_features(
+    VulkanAbstractions
+    PUBLIC
+    cxx_std_23
+)
+
 target_include_directories(
     VulkanAbstractions
     PRIVATE
@@ -38,7 +44,8 @@ target_compile_definitions(
     VulkanAbstractions
     PUBLIC
     VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-    VULKAN_HPP_NO_EXCEPTIONS
+    VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+    VULKAN_HPP_NO_SETTERS
 )
 
 find_package(Vulkan REQUIRED)

@@ -1,8 +1,5 @@
-#include <cstring>
-#include <cstddef>
-#include <format>
-
 #include "Buffer.hpp"
+#include "MappedMemory.hpp"
 
 namespace vka {
 
@@ -84,52 +81,20 @@ bool Buffer::operator==(std::nullptr_t) const noexcept {
   return buffer == nullptr;
 }
 
-std::expected<void, std::string> Buffer::Write(const MemoryWriteConfiguration& writeConfiguration) noexcept {
-  if (mappedData == nullptr) {
-    return std::unexpected{ "Failed to write to buffer because mapped data is nullptr" };
-  }
+std::expected<void, std::string> Buffer::Write(const MemoryWriteConfiguration& writeConfiguration) {
+  return WriteMappedMemory(*this, size, writeConfiguration);
+}
 
-  std::memcpy(
-      static_cast<std::byte*>(mappedData) + writeConfiguration.dstOffset,
-      static_cast<const std::byte*>(writeConfiguration.data) + writeConfiguration.srcOffset,
-      writeConfiguration.size
-    );
+std::expected<void, std::string> Buffer::Flush(const vk::DeviceSize offset, const vk::DeviceSize length) const {
+  return SyncMappedMemory(
+    CacheOperation::Flush, allocator, allocation, mappedData, offset, length, size
+  );
+}
 
-  VkResult flushResult = VK_SUCCESS;
-
-  switch (writeConfiguration.flushConfiguration) {
-  case MemoryFlushConfiguration::FlushWhole:
-    flushResult = vmaFlushAllocation(
-      allocator,
-      allocation,
-      0,
-      vk::WholeSize
-    );
-    break;
-
-  case MemoryFlushConfiguration::FlushSpecifiedRange:
-    flushResult = vmaFlushAllocation(
-      allocator,
-      allocation,
-      writeConfiguration.flushOffset,
-      writeConfiguration.flushSize
-    );
-    break;
-
-  default:
-    break;
-  }
-
-  if (flushResult != VK_SUCCESS) {
-    return std::unexpected{
-      std::format(
-        "Failed to flush buffer memory write: {}",
-        vk::to_string(static_cast<vk::Result>(flushResult)
-      ))
-    };
-  }
-
-  return {};
+std::expected<void, std::string> Buffer::Invalidate(const vk::DeviceSize offset, const vk::DeviceSize length) const {
+  return SyncMappedMemory(
+    CacheOperation::Invalidate, allocator, allocation, mappedData, offset, length, size
+  );
 }
 
 bool Buffer::IsValid() const noexcept {

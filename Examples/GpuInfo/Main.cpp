@@ -8,19 +8,14 @@
 int main() {
   SDL_Init(SDL_INIT_VIDEO); // Hack because VKA_ONLY_COMPUTE is OFF when building examples
 
-  auto vulkanContextResult = vka::Context::Create(vka::ApplicationInfo{
+  vka::Context vulkanContext{
+    vka::ApplicationInfo{
     .applicationName = "GpuInfo",
     .applicationVersion = vk::makeVersion(1, 0, 0),
     .engineName = "No Engine",
     .engineVersion = vk::makeVersion(1, 0, 0),
-  });
-
-  if (!vulkanContextResult) {
-    std::println(std::cerr, "{}", vulkanContextResult.error());
-    return EXIT_FAILURE;
-  }
-
-  vka::Context vulkanContext = std::move(vulkanContextResult.value());
+    }
+  };
 
   const auto properties = vulkanContext.physicalDevice.getProperties();
   const auto version = properties.apiVersion;

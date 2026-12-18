@@ -2,10 +2,11 @@
 
 #include <unordered_map>
 
-#include <SDL3/SDL.h>
-
 #include <VulkanAbstractions/Context.hpp>
 #include <VulkanAbstractions/Pipeline.hpp>
+
+#include "SdlContext.hpp"
+#include "Window.hpp"
 
 class App {
 public:
@@ -24,7 +25,9 @@ public:
 private:
 
   bool running{ false };
-  SDL_Window* window;
+
+  SdlContext sdlContext;
+  Window window;
   vka::Context vulkanContext;
 
   static constexpr std::uint32_t MaxFramesInFlightLimit{ 3 };
